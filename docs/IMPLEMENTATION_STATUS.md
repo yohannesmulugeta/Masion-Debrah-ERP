@@ -1,5 +1,7 @@
 # Maison Debrah ERP implementation status
 
+**19 November 2026.** The professional workflow upgrade is implemented on the local feature branch and tested in a disposable environment. The [workflow report](PROFESSIONAL_WORKFLOWS.md) records the audit, new screens, verification results, limitations and release requirements.
+
 ## Workflow update — 11 November 2026, pending staff walkthrough
 
 - Two additive migrations are applied to the linked Maison Debrah project: product draft review/activation, batch prices, verified opening counts, explicit expired-hold release, private payment and signed-handover evidence, and a refund path after an unsigned failed delivery returns to quarantine. Existing product, stock, and customer rows were preserved.

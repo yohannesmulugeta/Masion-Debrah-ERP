@@ -14,7 +14,7 @@ import { AuditView } from './views/AuditView';
 import { WebsiteFeedInspectorView } from './views/WebsiteFeedInspectorView';
 import { DeliveriesView } from './views/DeliveriesView';
 import './styles.css';
-import { isLiveBackendAvailable } from './lib/supabase';
+import { isLiveBackendAvailable, reviewRequested } from './lib/supabase';
 import { LiveApp } from './live/LiveApp';
 
 const validViews = new Set(['dashboard', 'catalogue', 'inventory', 'operations', 'orders', 'reservations', 'payments', 'deliveries', 'exceptions', 'audit', 'website_feed']);
@@ -86,6 +86,7 @@ export const AppContent: React.FC = () => {
 
 export default function App() {
   if (isLiveBackendAvailable()) return <LiveApp />;
+  if (reviewRequested) return <main className="live-center"><h1>Isolated review setup required</h1><p>Open the local review address with its loopback Supabase connection and publishable key.</p></main>;
   return (
     <ErpProvider>
       <AppContent />

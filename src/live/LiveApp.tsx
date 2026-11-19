@@ -8,7 +8,15 @@ import { ProductWorkspace } from './ProductWorkspace';
 import { OpeningStockWorkspace } from './OpeningStockWorkspace';
 import { StockOperations } from './StockOperations';
 import { EvidenceAttachment } from './EvidenceAttachment';
+import { dispatchRetry } from './dispatchRetry';
 import { OrderDetail } from './OrderDetail';
+import { Field, Select, WorkflowForm, val } from './workflowForms';
+import { allRows, emptyWorkflow, isolatedReview, readWorkflow, type WorkflowData } from './workflowData';
+import { etDay, etTime, originalHold, reservationLabel } from './workflowPresentation';
+import { QuotationRegister } from './QuotationRegister';
+import { TransferRequests } from './TransferRequests';
+import { PreparationWorkspace } from './PreparationWorkspace';
+import { WorkflowQueues } from './WorkflowQueues';
 import './live.css';
 
 type Profile = Tables<'staff_profiles'>;
@@ -24,7 +32,8 @@ type Payment = Tables<'payments'>;
 type Refund = Tables<'refunds'>;
 type Movement = Tables<'stock_movements'>;
 type Evidence = Tables<'erp_evidence'>;
-type Data = {
+export type Data = {
+  workflow:WorkflowData; holds:Movement[];
   locations: Location[]; products: Product[]; balances: Balance[];
   orders: Order[]; lines: Line[]; customers: Customer[];
   reservations: Reservation[]; deliveries: Delivery[];
@@ -32,38 +41,42 @@ type Data = {
   evidence: Evidence[]; transfers: Tables<'erp_room_transfers'>[]; receipts: Movement[];
 };
 
-const emptyData: Data = { locations: [], products: [], balances: [], orders: [], lines: [], customers: [], reservations: [], deliveries: [], payments: [], refunds: [], movements: [], evidence: [], transfers: [], receipts: [] };
+const emptyData: Data = { workflow:emptyWorkflow, holds:[], locations: [], products: [], balances: [], orders: [], lines: [], customers: [], reservations: [], deliveries: [], payments: [], refunds: [], movements: [], evidence: [], transfers: [], receipts: [] };
 const money = (value: number | null | undefined) => `${Number(value ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB`;
-const date = (value: string | null | undefined) => value ? new Date(value).toLocaleString() : '—';
+const date = etTime;
 const value = (form: HTMLFormElement, key: string) => String(new FormData(form).get(key) ?? '').trim();
 const int = (form: HTMLFormElement, key: string) => Number(value(form, key));
-const dateTime = (form: HTMLFormElement, key: string) => new Date(value(form, key)).toISOString();
+const dateTime = (form: HTMLFormElement, key: string) => new Date(value(form, key) + '+03:00').toISOString();
 const localDateTimeInDays = (days: number) => {
   const target = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
-  return new Date(target.getTime() - target.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  return new Date(target.getTime() + 3 * 3600000).toISOString().slice(0, 16);
 };
 
 async function readData(): Promise<Data> {
-  if (!supabase) throw new Error('Live backend is not configured');
+  const client = supabase;
+  if (!client) throw new Error('Live backend is not configured');
   const results = await Promise.all([
-    supabase.from('locations').select('*').order('code'),
-    supabase.from('products').select('*').order('name'),
-    supabase.from('stock_balances').select('*'),
-    supabase.from('sales_orders').select('*').order('created_at', { ascending: false }),
-    supabase.from('sales_order_lines').select('*'),
-    supabase.from('customers').select('*'),
-    supabase.from('reservations').select('*').order('created_at', { ascending: false }),
-    supabase.from('deliveries').select('*').order('created_at', { ascending: false }),
-    supabase.from('payments').select('*').order('created_at', { ascending: false }),
-    supabase.from('refunds').select('*').order('created_at', { ascending: false }),
-    supabase.from('stock_movements').select('*').order('created_at', { ascending: false }).limit(5),
-    supabase.from('erp_evidence').select('*').order('created_at', { ascending: false }),
-    supabase.from('erp_room_transfers').select('*').order('dispatched_at', { ascending: false }),
-    supabase.from('stock_movements').select('*').eq('movement_type', 'receipt').not('supplier_name', 'is', null).order('created_at', { ascending: false }),
+    allRows((a,b) => client.from('locations').select('*').order('code').order('id').range(a,b)),
+    allRows((a,b) => client.from('products').select('*').order('name').order('id').range(a,b)),
+    allRows((a,b) => client.from('stock_balances').select('*').order('product_id').order('location_id').range(a,b)),
+    allRows((a,b) => client.from('sales_orders').select('*').order('created_at', { ascending: false }).order('id').range(a,b)),
+    allRows((a,b) => client.from('sales_order_lines').select('*').order('id').range(a,b)),
+    allRows((a,b) => client.from('customers').select('*').order('id').range(a,b)),
+    allRows((a,b) => client.from('reservations').select('*').order('created_at', { ascending: false }).order('id').range(a,b)),
+    allRows((a,b) => client.from('deliveries').select('*').order('created_at', { ascending: false }).order('id').range(a,b)),
+    allRows((a,b) => client.from('payments').select('*').order('created_at', { ascending: false }).order('id').range(a,b)),
+    allRows((a,b) => client.from('refunds').select('*').order('created_at', { ascending: false }).order('id').range(a,b)),
+    client.from('stock_movements').select('*').order('created_at', { ascending: false }).limit(5),
+    allRows((a,b) => client.from('erp_evidence').select('*').order('created_at', { ascending: false }).order('id').range(a,b)),
+    allRows((a,b) => client.from('erp_room_transfers').select('*').order('dispatched_at', { ascending: false }).order('id').range(a,b)),
+    allRows((a,b) => client.from('stock_movements').select('*').eq('movement_type', 'receipt').not('supplier_name', 'is', null).order('created_at', { ascending: false }).order('id').range(a,b)),
+    allRows((a,b) => client.from('stock_movements').select('*').in('movement_type',['reservation_hold','reservation_release']).order('id').range(a,b)),
+    readWorkflow().then(data=>({data,error:null})),
   ] as const);
   const failure = results.find(result => result.error);
   if (failure?.error) throw failure.error;
   return {
+    workflow:results[15].data, holds:results[14].data ?? [],
     locations: [...(results[0].data ?? [])].sort((a, b) =>
       Number(b.type === 'warehouse') - Number(a.type === 'warehouse') || a.code.localeCompare(b.code)),
     products: results[1].data ?? [],
@@ -91,18 +104,6 @@ async function duringStartup<T>(request: PromiseLike<T>, step: string): Promise<
   }
 }
 
-function Field({ label, name, type = 'text', required = true, min, step, placeholder, defaultValue }: {
-  label: string; name: string; type?: string; required?: boolean; min?: string; step?: string; placeholder?: string; defaultValue?: string;
-}) {
-  return <label className="live-field"><span>{label}</span><input name={name} type={type} required={required} min={min} step={step} placeholder={placeholder} defaultValue={defaultValue} /></label>;
-}
-
-function Select({ label, name, options, required = true, defaultValue }: {
-  label: string; name: string; options: { value: string; label: string }[]; required?: boolean; defaultValue?: string;
-}) {
-  return <label className="live-field"><span>{label}</span><select name={name} required={required} defaultValue={defaultValue ?? ''}><option value="" disabled>Choose…</option>{options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>;
-}
-
 export function LiveApp() {
   useEffect(() => { document.title = 'Maison Debrah ERP | Staff'; }, []);
   const [passwordSetup, setPasswordSetup] = useState(() => new URLSearchParams(window.location.search).get('setup') === '1');
@@ -123,12 +124,16 @@ export function LiveApp() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [linkExpired] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('error_code') === 'otp_expired');
+  const [failure,setFailure]=useState<{id:string;area:string;message:string}|null>(null);
+  const [quotationMode,setQuotationMode]=useState(false);
+  const quoteAttempt=useRef(crypto.randomUUID());
+  const submitting=useRef(false);
   const [orderItems, setOrderItems] = useState([{ product_id: '', quantity: 1 }]);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [orderSearch, setOrderSearch] = useState('');
   const [orderFilter, setOrderFilter] = useState<'all' | 'open' | 'closed'>('open');
   const [stockPlanConfirmed, setStockPlanConfirmed] = useState(false);
-  const dispatchAttempt = useRef<{ payload: string; key: string } | null>(null);
+  const [needsRefresh,setNeedsRefresh]=useState(false);
   const client = supabase;
 
   const refresh = useCallback(async () => { setData(await readData()); }, []);
@@ -220,7 +225,7 @@ export function LiveApp() {
   const openOrders = data.orders.filter(order => !['cancelled', 'delivered', 'refunded'].includes(order.status));
   const activeReservations = data.reservations.filter(item => item.status === 'active');
   const expiredReservations = activeReservations.filter(item => new Date(item.expires_at).getTime() <= Date.now());
-  const dueReservations = activeReservations.filter(item => item.review_at && new Date(item.review_at).getTime() <= Date.now() + 24 * 60 * 60 * 1000);
+  const dueReservations = activeReservations.filter(item => item.review_at && new Date(item.review_at).getTime() <= Date.now());
   const visibleBalances = data.balances.filter(item => selectedLocationId === 'all' || item.location_id === selectedLocationId);
   const visibleReservations = activeReservations.filter(item => selectedLocationId === 'all' || item.location_id === selectedLocationId);
   const sellableOnHand = visibleBalances.reduce((total, item) => total + item.sellable_on_hand, 0);
@@ -256,6 +261,9 @@ export function LiveApp() {
   const workflowLines = data.lines.filter(line => line.order_id === workflowOrderId);
   const workflowLineId = workflowLines.length === 1 && lineOptions.some(option => option.value === workflowLines[0].id)
     ? workflowLines[0].id : undefined;
+  const managedOrders = new Set(data.workflow.batches.map(b=>b.order_id));
+  const preparedDeliveries = new Set(data.workflow.batches.map(b=>b.delivery_id));
+  const dispatchableLines = lineOptions.filter(o=>data.lines.some(l=>l.id===o.value && !managedOrders.has(l.order_id) && data.orders.some(ord=>ord.id===l.order_id && ord.balance_due===0)));
   const openDispatches = data.deliveries.filter(item => item.delivery_status === 'out_for_delivery');
   const workflowDispatches = openDispatches.filter(item => item.order_id === workflowOrderId);
   const workflowDispatchId = workflowDispatches.length === 1 ? workflowDispatches[0].id : undefined;
@@ -276,22 +284,35 @@ export function LiveApp() {
   const canFinance = !!testingActor || role === 'finance';
 
   async function perform(task: () => PromiseLike<{ error: { message: string } | null }>, success: string, form?: HTMLFormElement): Promise<boolean> {
-    if (busy) return false;
+    if (needsRefresh) { setError('Refresh Data to load the last saved transaction before posting another.'); return false; }
+    if (busy || submitting.current) return false;
+    submitting.current=true;setFailure(null);
     setBusy(true); setError(''); setMessage('');
     try {
       const result = await task();
-      if (result.error) throw new Error(result.error.message);
+      if (result.error) {
+        const code='code' in result.error ? String(result.error.code) : '';
+        const detail=code==='23505'?'This reference or request has already been recorded. Refresh to review the existing record.'
+          : code.startsWith('23')?'Some values are missing or invalid. Check the form and retry.'
+          : code==='P0001'?result.error.message
+          : code==='42501'?'This action is unavailable for the current workspace.'
+          : code.startsWith('PGRST')?'The workflow service could not process this request. Refresh and check the local setup.'
+          : result.error.message;
+        if (isolatedReview && (code==='P0001' || code.startsWith('23'))) setFailure({id:crypto.randomUUID(),area:tabTitles[tab],message:detail});
+        throw new Error(detail);
+      }
       try {
         await refresh();
         form?.reset();
         setMessage(success);
       } catch {
         form?.reset();
+        setNeedsRefresh(true);
         setMessage(`${success} The saved record could not be reloaded. Use Refresh Data before another action.`);
       }
       return true;
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); return false; }
-    finally { setBusy(false); }
+    finally { submitting.current=false; setBusy(false); }
   }
   function submit(task: (form: HTMLFormElement) => PromiseLike<{ error: { message: string } | null }>, success: string) {
     return (event: FormEvent<HTMLFormElement>) => {
@@ -303,7 +324,7 @@ export function LiveApp() {
   async function manualRefresh() {
     if (busy) return;
     setBusy(true); setError(''); setMessage('');
-    try { await refresh(); setMessage('Shared records are up to date.'); }
+    try { await refresh(); setNeedsRefresh(false); setMessage('Records are up to date.'); }
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { setBusy(false); }
   }
@@ -374,27 +395,23 @@ export function LiveApp() {
     </form>
   );
   const reservationForm = (choices: { value: string; label: string }[], selected?: string) => (
-    <form onSubmit={submit(form => client.rpc('erp_create_reservation', { p_line_id: value(form, 'line'), p_location_id: value(form, 'location'), p_quantity: int(form, 'quantity'), p_review_at: dateTime(form, 'review'), p_expires_at: dateTime(form, 'collection') }), 'Deposit reservation created.')}><Select label="Order item" name="line" options={choices} defaultValue={selected} /><Select label="Stock area" name="location" options={locationOptions} /><Field label="Quantity" name="quantity" type="number" min="1" step="1" /><Field label="Review with customer" name="review" type="datetime-local" defaultValue={localDateTimeInDays(3)} /><Field label="Agreed decision date" name="collection" type="datetime-local" defaultValue={localDateTimeInDays(5)} /><button className="live-primary" disabled={busy || !choices.length}>Reserve stock</button></form>
+    <form onSubmit={submit(form => client.rpc('erp_create_reservation', { p_line_id: value(form, 'line'), p_location_id: value(form, 'location'), p_quantity: int(form, 'quantity'), p_review_at: dateTime(form, 'review'), p_expires_at: dateTime(form, 'collection') }), 'Deposit reservation created.')}><Select label="Order item" name="line" options={choices} defaultValue={selected} /><Select label="Stock area" name="location" options={locationOptions} /><Field label="Quantity" name="quantity" type="number" min="1" step="1" /><Field label="Review with customer (EAT)" name="review" type="datetime-local" defaultValue={localDateTimeInDays(3)} /><Field label="Agreed decision date (EAT)" name="collection" type="datetime-local" defaultValue={localDateTimeInDays(5)} /><button className="live-primary" disabled={busy || !choices.length}>Reserve stock</button></form>
   );
   const dispatchForm = (choices: { value: string; label: string }[], selected?: string) => (
     <form onSubmit={event => {
         event.preventDefault();
         const form = event.currentTarget;
-        const payload = JSON.stringify({ line: value(form, 'line'), quantity: int(form, 'quantity'),
-          location: value(form, 'location'), address: value(form, 'address'),
-          recipient: value(form, 'recipient'), phone: value(form, 'phone') });
-        if (!dispatchAttempt.current || dispatchAttempt.current.payload !== payload) {
-          dispatchAttempt.current = { payload, key: crypto.randomUUID() };
-        }
-        const key = dispatchAttempt.current.key;
-        void perform(() => client.rpc('erp_dispatch_with_transport', {
-          p_line: value(form, 'line'), p_quantity: int(form, 'quantity'),
-          p_source: value(form, 'location'), p_address: value(form, 'address'),
-          p_recipient: value(form, 'recipient'), p_phone: value(form, 'phone'), p_request_key: key,
-          p_carrier: value(form, 'carrier'), p_planned_date: value(form, 'plannedDate'),
-        }), 'Items dispatched. Await signed handover.', form).then(ok => {
-          if (ok) dispatchAttempt.current = null;
-        });
+        const payload = {
+          p_line: value(form,'line'), p_quantity:int(form,'quantity'), p_source:value(form,'location'),
+          p_address:value(form,'address'), p_recipient:value(form,'recipient'), p_phone:value(form,'phone'),
+          p_carrier:value(form,'carrier'), p_planned_date:value(form,'plannedDate'),
+        };
+        void perform(async () => {
+          const retry=await dispatchRetry(import.meta.env.VITE_SUPABASE_URL+'|'+profile.id,payload,sessionStorage);
+          const result=await client.rpc('erp_dispatch_with_transport',{...payload,p_request_key:retry.key});
+          if (!result.error) retry.complete();
+          return result;
+        }, 'Items dispatched. Await signed handover.', form);
       }}>
       <Select label="Order item" name="line" options={choices} defaultValue={selected} />
       <Field label="Quantity" name="quantity" type="number" min="1" step="1" />
@@ -411,14 +428,22 @@ export function LiveApp() {
     <form onSubmit={submit(form => client.rpc('erp_confirm_delivery', { p_delivery_id: value(form, 'delivery'), p_signed_by: value(form, 'signedBy'), p_signed_reference: value(form, 'signedReference') }), 'Signed handover recorded.')}><Select label="Open dispatch" name="delivery" defaultValue={selected} options={choices} /><Field label="Person who signed" name="signedBy" /><Field label="Signed document reference" name="signedReference" /><button className="live-primary" disabled={busy || !choices.length}>Confirm handover</button></form>
   );
 
-  const handoverOptions = openDispatches.map(item => ({ value: item.id, label: `${names.order.get(item.order_id)} · ${names.product.get(item.product_id ?? '')} · ${item.quantity}` }));
+  const handoverOptions = openDispatches.filter(d=>!preparedDeliveries.has(d.id)).map(item => ({ value: item.id, label: `${names.order.get(item.order_id)} · ${names.product.get(item.product_id ?? '')} · ${item.quantity}` }));
 
-  return <LiveShell currentTab={tab} onNavigate={next => { setTab(next); setError(''); setMessage(''); setReceiptProductId(''); setWorkflowOrderId(''); }}
+  function openOrder(id:string) {
+    setTab('orders');setSelectedOrderId(id);setOrderFilter('all');
+    window.setTimeout(()=>document.getElementById('selected-order-title')?.focus(),0);
+  }
+  return <LiveShell currentTab={tab} onNavigate={next => { setTab(next); setError(''); setMessage(''); setReceiptProductId(''); setWorkflowOrderId(''); setFailure(null); }}
     locations={data.locations} selectedLocationId={selectedLocationId} onLocationChange={setSelectedLocationId}
     profile={profile} openOrders={openOrders.length} activeReservations={activeReservations.length}
     onRefresh={() => void manualRefresh()}
     onSignOut={() => void client.auth.signOut()} busy={busy} testing={!!testingActor}>
       {error && <p className="live-error" role="alert">{error}</p>}{message && <p className="live-success" role="status">{message}</p>}
+      {failure && <details className="live-card"><summary>Flag this rejected action for review</summary>
+        <WorkflowForm perform={perform} success="Rejection added to the review queue." save={f=>client.rpc('erp_flag_issue',{p_id:failure.id,p_area:failure.area,p_reference:val(f,'reference'),p_message:failure.message})}>
+          <Field label="Affected order, SKU or document reference" name="reference"/><button disabled={busy}>Record review case</button>
+        </WorkflowForm></details>}
       {tab !== 'overview' && <div className="view-header"><div className="view-title-group"><h1>{tabTitles[tab]}</h1><p>Live records for Warehouse and Showrooms 1–3.</p></div></div>}
 
       {tab === 'overview' && <>
@@ -435,6 +460,15 @@ export function LiveApp() {
             <button onClick={() => setTab('inventory')}><strong>{outOfStock.length}</strong><span>products with no available stock</span><ArrowRight size={16} /></button>
             <button onClick={() => setTab('deliveries')}><strong>{outForDelivery.length}</strong><span>items out for delivery</span><ArrowRight size={16} /></button>
           </div></section>
+        <WorkflowQueues data={data} location={selectedLocationId} openOrder={openOrder} navigate={(target,id)=>{
+          setTab(target);
+          window.setTimeout(()=>{
+            const el=document.getElementById(id); if(el instanceof HTMLDetailsElement) el.open=true;
+            el?.scrollIntoView({block:'center'}); el?.focus();
+          },0);
+        }}/>
+        {data.workflow.issues.length>0 && <section className="live-card"><h3>Transaction reviews</h3>{data.workflow.issues.map(i=><details key={i.id} id={'issue-'+i.id}><summary>{i.reference} · {i.area} · {i.resolved_at?'Resolved':'Awaiting review'}</summary>
+          <p>{date(i.created_at)} · {i.message}</p>{i.resolved_at?<p>{date(i.resolved_at)} · {i.resolution}</p>:<WorkflowForm perform={perform} success="Review resolved." save={f=>client.rpc('erp_resolve_issue',{p_id:i.id,p_resolution:val(f,'resolution')})}><Field label="Resolution" name="resolution"/><button disabled={busy}>Resolve case</button></WorkflowForm>}</details>)}</section>}
         <div className="metrics-grid">
           <div className="metric-card"><div className="metric-title"><span>Physical Sellable Stock</span><Boxes size={18} /></div><div className="metric-value">{sellableOnHand}</div><div className="metric-sub">{sellableOnHand - reservedUnits} unreserved & immediately sellable</div></div>
           <div className="metric-card"><div className="metric-title"><span>Active Reservations</span><BookmarkCheck size={18} /></div><div className="metric-value">{reservedUnits}</div><div className="metric-sub">{visibleReservations.length} active customer holds in this stock view</div></div>
@@ -467,10 +501,12 @@ export function LiveApp() {
         onReceiveProduct={id => { setReceiptProductId(id); setTab('operations'); }} />}
 
       {tab === 'inventory' && <>
-        <section className="live-card"><h3>Stock by area</h3>{visibleBalances.length === 0 ? <p className="live-empty">No opening stock has been posted in {stockViewName}.</p> : <div className="live-table-wrap"><table><thead><tr><th>Product</th><th>Area</th><th>On hand</th><th>Reserved</th><th>Available</th><th>Quarantine</th></tr></thead><tbody>{visibleBalances.map(item => <tr key={`${item.product_id}-${item.location_id}`}><td>{names.product.get(item.product_id)}</td><td>{names.location.get(item.location_id)}</td><td>{item.sellable_on_hand}</td><td>{item.active_reserved}</td><td>{item.sellable_on_hand - item.active_reserved}</td><td>{item.quarantine_count}</td></tr>)}</tbody></table></div>}</section>
+        <section className="live-card"><h3>Stock by area</h3>{visibleBalances.length === 0 ? <p className="live-empty">No opening stock has been posted in {stockViewName}.</p> : <div className="live-table-wrap"><table><thead><tr><th>Product</th><th>Area</th><th>On hand</th><th>Reserved</th><th>Available</th><th>Damaged</th><th>Quarantine</th></tr></thead><tbody>{visibleBalances.map(item => <tr id={'balance-'+item.product_id+'-'+item.location_id} tabIndex={-1} key={`${item.product_id}-${item.location_id}`}><td>{names.product.get(item.product_id)}</td><td>{names.location.get(item.location_id)}</td><td>{item.sellable_on_hand}</td><td>{item.active_reserved}</td><td>{item.sellable_on_hand - item.active_reserved}</td><td>{item.damaged_count}</td><td>{item.quarantine_count}</td></tr>)}</tbody></table></div>}</section>
       </>}
 
       {tab === 'operations' && <>
+        {isolatedReview && <TransferRequests requests={data.workflow.requests} transfers={data.transfers} areas={locationOptions}
+          products={data.products.map(p=>({value:p.id,label:p.sku+' · '+p.name}))} client={client} perform={perform} busy={busy}/>}
         <StockOperations products={data.products} locations={data.locations} balances={data.balances}
           transfers={data.transfers} receipts={data.receipts} initialProduct={receiptProductId}
           canStock={canStock} busy={busy} client={client} actor={testingActor ?? session?.user.id ?? ''} perform={perform} />
@@ -479,7 +515,8 @@ export function LiveApp() {
       </>}
 
       {tab === 'orders' && <>
-        {canSales && <section className="live-card"><h3>Create customer order</h3>
+        {canSales && <section className="live-card"><h3>{quotationMode?'Create quotation':'Create customer order'}</h3>
+          {isolatedReview && <div className="live-actions"><button type="button" aria-pressed={!quotationMode} onClick={()=>setQuotationMode(false)}>Direct order</button><button type="button" aria-pressed={quotationMode} onClick={()=>setQuotationMode(true)}>Create quotation</button></div>}
           <p className="live-hint">Check the agreed price, exact item, and physical availability before confirming the order.</p>
           <form onSubmit={event => {
             event.preventDefault();
@@ -487,6 +524,11 @@ export function LiveApp() {
             const items = orderItems.filter(item => item.product_id && item.quantity > 0);
             if (!items.length || new Set(items.map(item => item.product_id)).size !== items.length) {
               setError('Choose at least one product, with each SKU only once.'); return;
+            }
+            if(quotationMode && isolatedReview) {
+              void perform(()=>client.rpc('erp_quote_create',{p_id:quoteAttempt.current,p_customer:value(form,'customer'),p_phone:value(form,'phone'),p_showroom:value(form,'showroom'),p_items:items,p_valid_until:value(form,'validUntil'),p_notes:value(form,'notes'),p_arrangements:value(form,'arrangements')}),'Draft quotation saved.',form)
+                .then(ok=>{if(ok){quoteAttempt.current=crypto.randomUUID();setOrderItems([{product_id:'',quantity:1}]);}});
+              return;
             }
             if (needsStockPlan && (!stockPlanConfirmed || !value(form, 'notes'))) {
               setError('Record the agreed stock or arrival plan in Notes and confirm it with the customer.'); return;
@@ -509,6 +551,7 @@ export function LiveApp() {
             });
           }}>
             <div className="live-grid"><Field label="Customer name" name="customer" /><Field label="Customer phone" name="phone" /><Select label="Showroom" name="showroom" options={showroomOptions} /><Field label="Fulfilment notes" name="notes" required={false} /></div>
+            {quotationMode && <div className="live-grid"><Field label="Valid through (Ethiopia date)" name="validUntil" type="date" min={etDay()}/><Field label="Delivery or collection arrangements" name="arrangements" required={false}/></div>}
             <div className="live-items"><strong>Items</strong>{orderItems.map((item, index) => <div className="live-item-row" key={index}><label className="live-field"><span>Product</span><select required value={item.product_id} onChange={event => { setStockPlanConfirmed(false); setOrderItems(current => current.map((entry, position) => position === index ? { ...entry, product_id: event.target.value } : entry)); }}><option value="">Choose…</option>{productOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label><label className="live-field"><span>Quantity</span><input type="number" min="1" step="1" required value={item.quantity} onChange={event => { setStockPlanConfirmed(false); setOrderItems(current => current.map((entry, position) => position === index ? { ...entry, quantity: Number(event.target.value) } : entry)); }} /></label><button type="button" onClick={() => setOrderItems(current => current.filter((_, position) => position !== index))} disabled={orderItems.length === 1}>Remove</button></div>)}</div>
             <div className="live-order-preview"><strong>Review before creating</strong>
               {orderPreview.filter(item => item.product).map(item => <div className="live-order-preview-item" key={item.product_id}>
@@ -516,17 +559,18 @@ export function LiveApp() {
                 <div><strong>{item.product?.name}</strong><span>{item.product?.sku} · {item.quantity} × {money(item.product?.local_price)} = {money(item.lineTotal)}</span><span>{item.available} unreserved unit(s) currently available in the building</span></div>
               </div>)}
               <strong>Order total: {money(previewTotal)}</strong>
-              {needsStockPlan && <label className="live-stock-plan"><input type="checkbox" checked={stockPlanConfirmed} onChange={event => setStockPlanConfirmed(event.target.checked)} /> I discussed the unavailable quantity and recorded the agreed plan in Notes.</label>}
+              {!quotationMode && needsStockPlan && <label className="live-stock-plan"><input type="checkbox" checked={stockPlanConfirmed} onChange={event => setStockPlanConfirmed(event.target.checked)} /> I discussed the unavailable quantity and recorded the agreed plan in Notes.</label>}
             </div>
-            <div className="live-actions"><button type="button" onClick={() => setOrderItems(current => [...current, { product_id: '', quantity: 1 }])}>Add item</button><button className="live-primary" disabled={busy || !productOptions.length || (needsStockPlan && !stockPlanConfirmed)}>Confirm order</button></div>
+            <div className="live-actions"><button type="button" onClick={() => setOrderItems(current => [...current, { product_id: '', quantity: 1 }])}>Add item</button><button className="live-primary" disabled={busy || !productOptions.length || (!quotationMode && needsStockPlan && !stockPlanConfirmed)}>{quotationMode?"Save draft quotation":"Confirm order"}</button></div>
           </form>
         </section>}
+        {isolatedReview && <QuotationRegister data={data.workflow} products={data.products} balances={data.balances} locations={data.locations} client={client} perform={perform} busy={busy} openOrder={openOrder}/>}
         <section className="live-card"><h3>Orders</h3>
           <div className="live-order-filters"><label className="live-field"><span>Find order</span><input type="search" value={orderSearch} onChange={event => setOrderSearch(event.target.value)} placeholder="Order number, customer, or status" /></label><label className="live-field"><span>Show</span><select value={orderFilter} onChange={event => setOrderFilter(event.target.value as typeof orderFilter)}><option value="open">Open orders</option><option value="closed">Closed orders</option><option value="all">All orders</option></select></label></div>
           {data.orders.length === 0 ? <p className="live-empty">No real orders yet.</p> : visibleOrders.length === 0 ? <p className="live-empty">No orders match these filters.</p> : <div className="live-table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Status</th><th>Total</th><th>Paid</th><th>Balance</th><th>Created</th><th></th></tr></thead><tbody>{visibleOrders.map(item => { const closed = item.status === 'cancelled' || item.status === 'refunded'; return <tr key={item.id}><td>{item.order_number}</td><td>{names.customer.get(item.customer_id)}</td><td>{item.status.replaceAll('_', ' ')}</td><td>{money(item.total_amount)}</td><td>{money(item.paid_amount)}</td><td>{closed ? <span className="live-closed-balance">Closed <small>{money(item.balance_due)} historical</small></span> : money(item.balance_due)}</td><td>{date(item.created_at)}</td><td><button type="button" onClick={() => { setSelectedOrderId(item.id); window.setTimeout(() => document.getElementById('selected-order-title')?.focus(), 0); }} aria-label={`View order ${item.order_number}`}>View</button></td></tr>; })}</tbody></table></div>}
           <p className="live-list-count">Showing {visibleOrders.length} of {data.orders.length} orders</p>
         </section>
-        {selectedOrder && <><OrderDetail order={selectedOrder} lines={selectedLines} products={data.products}
+        {selectedOrder && <><OrderDetail workflow={data.workflow} holds={data.holds} testingActor={testingActor} order={selectedOrder} lines={selectedLines} products={data.products}
           balances={data.balances} locations={data.locations}
           customer={data.customers.find(item => item.id === selectedOrder.customer_id)}
           payments={selectedPayments} reservations={selectedHolds} deliveries={selectedDeliveries}
@@ -545,9 +589,9 @@ export function LiveApp() {
                   {reservationForm(lineOptions.filter(option => selectedLines.some(line => line.id === option.value)),
                     selectedLines.length === 1 ? selectedLines[0].id : undefined)}
                 </details>}
-              {canStock && Number(selectedOrder.balance_due) === 0 && selectedLines.length > 0 &&
+              {canStock && !managedOrders.has(selectedOrder.id) && Number(selectedOrder.balance_due) === 0 && selectedLines.length > 0 &&
                 <details><summary>Dispatch with transport</summary>
-                  {dispatchForm(lineOptions.filter(option => selectedLines.some(line => line.id === option.value)),
+                  {dispatchForm(dispatchableLines.filter(option => selectedLines.some(line => line.id === option.value)),
                     selectedLines.length === 1 ? selectedLines[0].id : undefined)}
                 </details>}
               {canStock && openDispatches.some(item => item.order_id === selectedOrder.id) &&
@@ -572,16 +616,18 @@ export function LiveApp() {
       </>}
 
       {tab === 'reservations' && <>
-        {canSales && <div className="live-grid"><section className="live-card"><h3>Reserve after Finance records a deposit</h3><p className="live-hint">The agreed starting point is a review around day 3 and a decision by day 5. Confirm the dates with the customer.</p>{reservationForm(lineOptions, workflowLineId)}</section><section className="live-card"><h3>Extend by agreement</h3><form onSubmit={submit(form => client.rpc('erp_extend_reservation', { p_reservation_id: value(form, 'reservation'), p_review_at: dateTime(form, 'review'), p_expires_at: dateTime(form, 'collection'), p_reason: value(form, 'reason') }), 'Reservation extension recorded.')}><Select label="Active reservation" name="reservation" options={activeReservations.map(item => ({ value: item.id, label: `${names.order.get(item.order_id)} · ${names.product.get(item.product_id)}` }))} /><Field label="New review date" name="review" type="datetime-local" /><Field label="New agreed date" name="collection" type="datetime-local" /><Field label="Reason agreed with customer" name="reason" /><button className="live-primary" disabled={busy || !activeReservations.length}>Extend reservation</button></form></section></div>}
+        {canSales && <div className="live-grid"><section className="live-card"><h3>Reserve after Finance records a deposit</h3><p className="live-hint">The agreed starting point is a review around day 3 and a decision by day 5. Confirm the dates with the customer.</p>{reservationForm(lineOptions, workflowLineId)}</section><section className="live-card"><h3>Extend by agreement</h3><form onSubmit={submit(form => client.rpc('erp_extend_reservation', { p_reservation_id: value(form, 'reservation'), p_review_at: dateTime(form, 'review'), p_expires_at: dateTime(form, 'collection'), p_reason: value(form, 'reason') }), 'Reservation extension recorded.')}><Select label="Active reservation" name="reservation" options={activeReservations.map(item => ({ value: item.id, label: `${names.order.get(item.order_id)} · ${names.product.get(item.product_id)}` }))} /><Field label="New review date (EAT)" name="review" type="datetime-local" /><Field label="New agreed date (EAT)" name="collection" type="datetime-local" /><Field label="Reason agreed with customer" name="reason" /><button className="live-primary" disabled={busy || !activeReservations.length}>Extend reservation</button></form></section></div>}
         {canSales && <section className="live-card"><h3>Expired holds awaiting a decision</h3><p className="live-hint">Discuss an extension with the customer first. Releasing an expired hold frees stock; Finance records any refund separately.</p>{expiredReservations.length === 0 ? <p className="live-empty">No expired active holds.</p> : <form onSubmit={submit(form => client.rpc('erp_release_expired_reservation', { p_reservation_id: value(form, 'reservation'), p_reason: value(form, 'reason') }), 'Expired hold released. Finance still needs to resolve any customer deposit.')}><Select label="Expired reservation" name="reservation" options={expiredReservations.map(item => ({ value: item.id, label: `${names.order.get(item.order_id)} · ${names.product.get(item.product_id)} · ${date(item.expires_at)}` }))} /><Field label="Customer discussion / release reason" name="reason" /><button disabled={busy}>Release expired hold</button></form>}</section>}
-        <section className="live-card"><h3>Reservation register</h3>{data.reservations.length === 0 ? <p className="live-empty">No reservations yet.</p> : <div className="live-table-wrap"><table><thead><tr><th>Order</th><th>Product</th><th>Area</th><th>Quantity</th><th>Status</th><th>Review</th><th>Agreed date</th></tr></thead><tbody>{data.reservations.map(item => <tr key={item.id}><td>{names.order.get(item.order_id)}</td><td>{names.product.get(item.product_id)}</td><td>{names.location.get(item.location_id)}</td><td>{item.quantity}</td><td>{item.status}</td><td>{date(item.review_at)}</td><td>{date(item.expires_at)}</td></tr>)}</tbody></table></div>}</section>
+        <section className="live-card"><h3>Reservation register</h3>{data.reservations.length === 0 ? <p className="live-empty">No reservations yet.</p> : <div className="live-table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Product</th><th>Area</th><th>Original</th><th>Still held</th><th>Payment</th><th>Status</th><th>Review</th><th>Agreed date</th></tr></thead><tbody>{data.reservations.map(item => <tr tabIndex={-1} id={"hold-"+item.id} key={item.id}><td><button onClick={()=>openOrder(item.order_id)}>{names.order.get(item.order_id)}</button></td><td>{names.customer.get(data.orders.find(o=>o.id===item.order_id)?.customer_id ?? '')}</td><td>{names.product.get(item.product_id)}</td><td>{names.location.get(item.location_id)}</td><td>{originalHold(item,names.order.get(item.order_id) ?? '',data.workflow.audit,data.holds) ?? 'Unrecorded'}</td><td>{item.status==='active'?item.quantity:0}</td><td>{data.refunds.some(r=>r.order_id===item.order_id)?'Refund recorded':data.payments.some(p=>p.order_id===item.order_id)?'Payment recorded':'No posted payment'}</td><td>{reservationLabel(item)}</td><td>{date(item.review_at)}</td><td>{date(item.expires_at)}</td></tr>)}</tbody></table></div>}</section>
       </>}
 
       {tab === 'deliveries' && <>
+        {isolatedReview && <PreparationWorkspace orders={data.orders} lines={data.lines} products={data.products} areas={locationOptions}
+          balances={data.balances} deliveries={data.deliveries} batches={data.workflow.batches} client={client} perform={perform} busy={busy} actor={testingActor ?? session?.user.id ?? ''} orderId={workflowOrderId}/>}
         {canStock && <div className="live-grid">
           <section className="live-card"><h3>Dispatch fully paid items</h3>
             <p className="live-hint">The database checks full payment and unreserved stock before deducting any item.</p>
-            {dispatchForm(lineOptions, workflowLineId)}
+            {dispatchForm(dispatchableLines, workflowLineId)}
           </section>
           <section className="live-card"><h3>Confirm signed handover</h3>
             {handoverForm(handoverOptions, workflowDispatchId)}
@@ -600,7 +646,7 @@ export function LiveApp() {
             </form>
           </section>}
         </div>}
-        <section className="live-card"><h3>Delivery register</h3>{data.deliveries.length === 0 ? <p className="live-empty">No dispatches yet.</p> : <div className="live-table-wrap"><table><thead><tr><th>Order</th><th>Product</th><th>Quantity</th><th>Recipient</th><th>Driver or carrier</th><th>Planned date</th><th>Status</th><th>Dispatched</th><th>Signature reference</th><th>Action</th></tr></thead><tbody>{data.deliveries.map(item => { const product = data.products.find(entry => entry.id === item.product_id); return <tr key={item.id}><td>{names.order.get(item.order_id)}</td><td><div className="live-product-cell">{product?.image_url ? <img src={product.image_url} alt="" loading="lazy" /> : <span className="live-image-pending" aria-label="No product image">No image</span>}<span>{product ? `${product.sku} · ${product.name}` : 'Product unavailable'}</span></div></td><td>{item.quantity}</td><td>{item.recipient_name}</td><td>{item.carrier_name ?? '—'}</td><td>{item.planned_delivery_date ?? '—'}</td><td>{item.delivery_status.replaceAll('_', ' ')}</td><td>{date(item.dispatch_date)}</td><td>{item.signed_reference ?? '—'}</td><td>{canStock && item.delivery_status === 'failed' && <button disabled={busy} onClick={() => void perform(() => client.rpc('erp_receive_failed_delivery', { p_delivery_id: item.id }), 'Returned item moved into quarantine.')}>Receive to quarantine</button>}</td></tr>; })}</tbody></table></div>}</section>
+        <section className="live-card"><h3>Delivery register</h3>{data.deliveries.length === 0 ? <p className="live-empty">No dispatches yet.</p> : <div className="live-table-wrap"><table><thead><tr><th>Order</th><th>Product</th><th>Quantity</th><th>Recipient</th><th>Driver or carrier</th><th>Planned date</th><th>Status</th><th>Dispatched</th><th>Signature reference</th><th>Action</th></tr></thead><tbody>{data.deliveries.map(item => { const product = data.products.find(entry => entry.id === item.product_id); return <tr tabIndex={-1} id={"delivery-"+item.id} key={item.id}><td>{names.order.get(item.order_id)}</td><td><div className="live-product-cell">{product?.image_url ? <img src={product.image_url} alt="" loading="lazy" /> : <span className="live-image-pending" aria-label="No product image">No image</span>}<span>{product ? `${product.sku} · ${product.name}` : 'Product unavailable'}</span></div></td><td>{item.quantity}</td><td>{item.recipient_name}</td><td>{item.carrier_name ?? '—'}</td><td>{item.planned_delivery_date ?? '—'}</td><td>{item.delivery_status.replaceAll('_', ' ')}</td><td>{date(item.dispatch_date)}</td><td>{item.signed_reference ?? '—'}</td><td>{canStock && item.delivery_status === 'failed' && <button disabled={busy} onClick={() => void perform(() => client.rpc('erp_receive_failed_delivery', { p_delivery_id: item.id }), 'Returned item moved into quarantine.')}>Receive to quarantine</button>}</td></tr>; })}</tbody></table></div>}</section>
         <EvidenceAttachment kind="handover" choices={data.deliveries.filter(item => item.delivery_status === 'delivered').map(item => ({ id: item.id, label: `${names.order.get(item.order_id)} · ${item.signed_reference ?? item.recipient_name}` }))}
           evidence={data.evidence} canUpload={canStock} busy={busy} client={client} userId={testingActor ?? session?.user.id ?? ''} perform={perform} />
       </>}

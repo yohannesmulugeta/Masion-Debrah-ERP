@@ -158,7 +158,7 @@ export function StockOperations({ products, locations, balances, transfers, rece
     <section className="live-card"><h3>Transfer register</h3>
       {transfers.length === 0 ? <p className="live-empty">No staged transfers yet.</p> : <div className="live-table-wrap"><table>
         <thead><tr><th>Reference</th><th>Product</th><th>Route</th><th>Sent</th><th>Received</th><th>Status</th><th>Action</th></tr></thead>
-        <tbody>{transfers.map(item => <tr key={item.id}><td>{item.reference}</td><td>{productName(item.product_id)}</td>
+        <tbody>{transfers.map(item => <tr id={"transfer-"+item.id} tabIndex={-1} key={item.id}><td>{item.reference}</td><td>{productName(item.product_id)}</td>
           <td>{areaName(item.source_id)} → {areaName(item.destination_id)}</td><td>{item.quantity}</td><td>{item.received_quantity ?? '—'}</td>
           <td>{item.received_at ? item.discrepancy ? `Discrepancy · ${item.discrepancy}` : 'Received' : 'In transit'}</td>
           <td>{canStock && !item.received_at && <button type="button" disabled={busy} onClick={() => setReceivingId(item.id)}>Confirm arrival</button>}</td>

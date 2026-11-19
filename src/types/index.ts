@@ -120,6 +120,7 @@ export interface Reservation {
   productId: string;
   locationId: string;
   quantity: number;
+  originalQuantity?: number;
   status: 'active' | 'fulfilled' | 'cancelled' | 'expired';
   expiresAt: string;
   reviewAt?: string;

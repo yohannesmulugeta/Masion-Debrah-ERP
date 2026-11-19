@@ -14,6 +14,355 @@ export type Database = {
   }
   public: {
     Tables: {
+      erp_preparations: {
+        Row: {
+          address: string
+          created_at: string
+          delivery_id: string | null
+          delivery_notes: string | null
+          driver: string | null
+          driver_phone: string | null
+          id: string
+          inspection_notes: string | null
+          line_id: string
+          order_id: string
+          packed_at: string | null
+          packed_quantity: number | null
+          packing_notes: string | null
+          packing_reference: string | null
+          phone: string
+          pickup_at: string | null
+          pickup_reference: string | null
+          planned_date: string | null
+          quantity: number
+          recipient: string
+          source_id: string
+          stage: string
+          vehicle: string | null
+        }
+        Insert: {
+          address: string
+          created_at?: string
+          delivery_id?: string | null
+          delivery_notes?: string | null
+          driver?: string | null
+          driver_phone?: string | null
+          id: string
+          inspection_notes?: string | null
+          line_id: string
+          order_id: string
+          packed_at?: string | null
+          packed_quantity?: number | null
+          packing_notes?: string | null
+          packing_reference?: string | null
+          phone: string
+          pickup_at?: string | null
+          pickup_reference?: string | null
+          planned_date?: string | null
+          quantity: number
+          recipient: string
+          source_id: string
+          stage: string
+          vehicle?: string | null
+        }
+        Update: {
+          address?: string
+          created_at?: string
+          delivery_id?: string | null
+          delivery_notes?: string | null
+          driver?: string | null
+          driver_phone?: string | null
+          id?: string
+          inspection_notes?: string | null
+          line_id?: string
+          order_id?: string
+          packed_at?: string | null
+          packed_quantity?: number | null
+          packing_notes?: string | null
+          packing_reference?: string | null
+          phone?: string
+          pickup_at?: string | null
+          pickup_reference?: string | null
+          planned_date?: string | null
+          quantity?: number
+          recipient?: string
+          source_id?: string
+          stage?: string
+          vehicle?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "erp_preparations_delivery_id_fkey"
+            columns: ["delivery_id"]
+            isOneToOne: true
+            referencedRelation: "deliveries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "erp_preparations_line_id_fkey"
+            columns: ["line_id"]
+            isOneToOne: false
+            referencedRelation: "sales_order_lines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "erp_preparations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "sales_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "erp_preparations_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      erp_quotations: {
+        Row: {
+          arrangements: string
+          created_at: string
+          customer_name: string
+          id: string
+          notes: string
+          order_id: string | null
+          phone: string
+          reference: string
+          showroom_id: string
+          status: string
+          valid_until: string
+        }
+        Insert: {
+          arrangements: string
+          created_at?: string
+          customer_name: string
+          id: string
+          notes: string
+          order_id?: string | null
+          phone: string
+          reference: string
+          showroom_id: string
+          status?: string
+          valid_until: string
+        }
+        Update: {
+          arrangements?: string
+          created_at?: string
+          customer_name?: string
+          id?: string
+          notes?: string
+          order_id?: string | null
+          phone?: string
+          reference?: string
+          showroom_id?: string
+          status?: string
+          valid_until?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "erp_quotations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "sales_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "erp_quotations_showroom_id_fkey"
+            columns: ["showroom_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      erp_quote_lines: {
+        Row: {
+          available_at_quote: number
+          id: string
+          product_id: string
+          product_name: string
+          quantity: number
+          quote_id: string
+          sku: string
+          unit_price: number
+        }
+        Insert: {
+          available_at_quote: number
+          id?: string
+          product_id: string
+          product_name: string
+          quantity: number
+          quote_id: string
+          sku: string
+          unit_price: number
+        }
+        Update: {
+          available_at_quote?: number
+          id?: string
+          product_id?: string
+          product_name?: string
+          quantity?: number
+          quote_id?: string
+          sku?: string
+          unit_price?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "erp_quote_lines_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "erp_quote_lines_quote_id_fkey"
+            columns: ["quote_id"]
+            isOneToOne: false
+            referencedRelation: "erp_quotations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      erp_transfer_requests: {
+        Row: {
+          approved: number | null
+          created_at: string
+          decided_at: string | null
+          decision: string
+          decision_note: string | null
+          destination_id: string
+          id: string
+          notes: string
+          product_id: string
+          reason: string
+          reference: string
+          requested: number
+          responsible: string
+          source_id: string
+          test_decision: boolean | null
+          transfer_id: string | null
+        }
+        Insert: {
+          approved?: number | null
+          created_at?: string
+          decided_at?: string | null
+          decision?: string
+          decision_note?: string | null
+          destination_id: string
+          id: string
+          notes: string
+          product_id: string
+          reason: string
+          reference: string
+          requested: number
+          responsible: string
+          source_id: string
+          test_decision?: boolean | null
+          transfer_id?: string | null
+        }
+        Update: {
+          approved?: number | null
+          created_at?: string
+          decided_at?: string | null
+          decision?: string
+          decision_note?: string | null
+          destination_id?: string
+          id?: string
+          notes?: string
+          product_id?: string
+          reason?: string
+          reference?: string
+          requested?: number
+          responsible?: string
+          source_id?: string
+          test_decision?: boolean | null
+          transfer_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "erp_transfer_requests_destination_id_fkey"
+            columns: ["destination_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "erp_transfer_requests_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "erp_transfer_requests_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "erp_transfer_requests_transfer_id_fkey"
+            columns: ["transfer_id"]
+            isOneToOne: true
+            referencedRelation: "erp_room_transfers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      erp_workflow_issues: {
+        Row: {
+          area: string
+          created_at: string
+          id: string
+          message: string
+          recorded_by: string
+          reference: string
+          resolution: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+        }
+        Insert: {
+          area: string
+          created_at?: string
+          id: string
+          message: string
+          recorded_by: string
+          reference: string
+          resolution?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+        }
+        Update: {
+          area?: string
+          created_at?: string
+          id?: string
+          message?: string
+          recorded_by?: string
+          reference?: string
+          resolution?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "erp_workflow_issues_recorded_by_fkey"
+            columns: ["recorded_by"]
+            isOneToOne: false
+            referencedRelation: "staff_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "erp_workflow_issues_resolved_by_fkey"
+            columns: ["resolved_by"]
+            isOneToOne: false
+            referencedRelation: "staff_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       audit_events: {
         Row: {
           action: string
@@ -1188,6 +1537,91 @@ export type Database = {
       }
     }
     Functions: {
+      erp_flag_issue: {
+        Args: {
+          p_area: string
+          p_id: string
+          p_message: string
+          p_reference: string
+        }
+        Returns: string
+      }
+      erp_pick_batch: {
+        Args: {
+          p_address: string
+          p_id: string
+          p_line: string
+          p_phone: string
+          p_quantity: number
+          p_recipient: string
+          p_source: string
+        }
+        Returns: string
+      }
+      erp_prepare_batch: {
+        Args: { p_action: string; p_details: Json; p_id: string }
+        Returns: string
+      }
+      erp_quote_create: {
+        Args: {
+          p_arrangements: string
+          p_customer: string
+          p_id: string
+          p_items: Json
+          p_notes: string
+          p_phone: string
+          p_showroom: string
+          p_valid_until: string
+        }
+        Returns: string
+      }
+      erp_convert_quotation: {
+        Args: { p_id: string; p_reviewed: Json }
+        Returns: string
+      }
+      erp_quote_decide: {
+        Args: { p_action: string; p_id: string }
+        Returns: string
+      }
+      erp_resolve_issue: {
+        Args: { p_id: string; p_resolution: string }
+        Returns: undefined
+      }
+      erp_sign_prepared: {
+        Args: {
+          p_delivery: string
+          p_filename: string
+          p_mime: string
+          p_path: string
+          p_recipient: string
+          p_reference: string
+          p_remarks: string
+        }
+        Returns: undefined
+      }
+      erp_transfer_decide: {
+        Args: {
+          p_decision: string
+          p_id: string
+          p_note: string
+          p_quantity: number
+        }
+        Returns: string
+      }
+      erp_transfer_request: {
+        Args: {
+          p_destination: string
+          p_id: string
+          p_notes: string
+          p_product: string
+          p_quantity: number
+          p_reason: string
+          p_reference: string
+          p_responsible: string
+          p_source: string
+        }
+        Returns: string
+      }
       current_staff_role: {
         Args: never
         Returns: Database["public"]["Enums"]["staff_role"]

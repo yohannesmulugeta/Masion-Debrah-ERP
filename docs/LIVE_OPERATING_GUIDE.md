@@ -1,5 +1,7 @@
 # Maison Debrah live ERP — operating guide
 
+For the November 19 isolated staff walkthrough, open the [professional workflow operating guide](PROFESSIONAL_WORKFLOWS.md).
+
 **Updated:** 11 November 2026. This guide describes the live Supabase workspace. Staff must complete onboarding and a supervised walkthrough before using real customer transactions.
 
 ## Set up products and stock

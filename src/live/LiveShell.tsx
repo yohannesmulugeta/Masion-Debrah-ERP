@@ -6,6 +6,8 @@ import {
 } from 'lucide-react';
 import type { Tables } from '../types/database.generated';
 
+import { isolatedReview } from './workflowData';
+
 export type LiveTab = 'overview' | 'products' | 'inventory' | 'operations' |
   'orders' | 'reservations' | 'finance' | 'deliveries';
 
@@ -109,7 +111,7 @@ export function LiveShell({
           })}
         </div>)}
       </nav>
-      <div className="sidebar-footer"><div>Maison Debrah ERP v1.0</div><div className="live-sidebar-status">Live shared database</div></div>
+      <div className="sidebar-footer"><div>Maison Debrah ERP v1.0</div><div className="live-sidebar-status">{isolatedReview?'Isolated review database':'Live shared database'}</div></div>
     </aside>
     <div className="app-main">
       <header className="app-header">
@@ -136,7 +138,7 @@ export function LiveShell({
           {!testing && <button className="btn btn-secondary btn-sm live-signout" onClick={onSignOut}>Sign out</button>}
         </div>
       </header>
-      <div className="live-status-banner">{testing ? 'TEMPORARY OPEN TESTING · No sign-in or staff permissions · Changes affect the shared live database' : 'Live staff workspace · Shared Maison Debrah records'}</div>
+      <div className="live-status-banner">{isolatedReview ? 'ISOLATED WORKFLOW REVIEW · Test records · Shared testing identity' : testing ? 'TEMPORARY OPEN TESTING · No sign-in or staff permissions · Changes affect the shared live database' : 'Live staff workspace · Shared Maison Debrah records'}</div>
       <main id="live-main" className="app-content live-main" tabIndex={-1} ref={mainRef}>{children}</main>
     </div>
   </div>;

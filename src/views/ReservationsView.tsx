@@ -2,10 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useErp } from '../context/ErpContext';
 import { BookmarkCheck, Clock, XCircle } from 'lucide-react';
 import { Reservation } from '../types';
+import { etTime, reservationLabel } from '../live/workflowPresentation';
 import { Modal } from '../components/Modal';
 
 export const ReservationsView: React.FC = () => {
-  const { reservations, orders, products, locations, releaseReservation, extendReservation, canPerform } =
+  const { reservations, auditEvents, orders, products, locations, releaseReservation, extendReservation, canPerform } =
     useErp();
   const [selected, setSelected] = useState<Reservation | null>(null);
   const [reviewAt, setReviewAt] = useState('');
@@ -93,7 +94,7 @@ export const ReservationsView: React.FC = () => {
                 <th>Order Number</th>
                 <th>Reserved Item (SKU)</th>
                 <th>Holding Area</th>
-                <th style={{ textAlign: 'center' }}>Quantity</th>
+                <th style={{ textAlign: 'center' }}>Original / still held</th>
                 <th>Customer review / collection</th>
                 <th style={{ textAlign: 'center' }}>Status</th>
                 <th style={{ textAlign: 'right' }}>Actions</th>
@@ -121,15 +122,16 @@ export const ReservationsView: React.FC = () => {
                       </div>
                     </td>
                     <td>{loc?.name}</td>
-                    <td style={{ textAlign: 'center', fontWeight: 700 }}>{r.quantity}</td>
+                    <td style={{ textAlign: 'center', fontWeight: 700 }}>{r.originalQuantity ?? 'Unrecorded'} / {r.status==='active' ? r.quantity : 0}</td>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <Clock size={14} color={isExpired ? 'var(--color-danger-text)' : 'var(--color-accent-text)'} />
                         <span style={{ color: isExpired ? 'var(--color-danger-text)' : 'inherit' }}>
-                          Review: {new Date(r.reviewAt || r.expiresAt).toLocaleString()}
+                          Review: {etTime(r.reviewAt || r.expiresAt)}
                         </span>
                       </div>
-                      <div>Agreed date: {new Date(r.expiresAt).toLocaleString()}</div>
+                      <div>Agreed date: {etTime(r.expiresAt)}</div>
+                      <details><summary>Hold history</summary>{auditEvents.filter(e=>e.entityId===r.id).map(e=><p key={e.id}>{etTime(e.createdAt)} · {e.details}</p>)}</details>
                     </td>
                     <td style={{ textAlign: 'center' }}>
                       <span
@@ -141,7 +143,7 @@ export const ReservationsView: React.FC = () => {
                             : 'badge-order-only'
                         }`}
                       >
-                        {r.status}
+                        {reservationLabel({status:r.status,review_at:r.reviewAt ?? null,expires_at:r.expiresAt})}
                       </span>
                     </td>
                     <td style={{ textAlign: 'right' }}>

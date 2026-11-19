@@ -17,9 +17,7 @@ type Props = {
   perform: (task: () => PromiseLike<TaskResult>, success: string, form?: HTMLFormElement) => Promise<boolean>;
 };
 
-const allowed: Record<string, string> = {
-  'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
-};
+import { evidenceTypes as allowed } from './evidenceTypes';
 
 export function EvidenceAttachment({ kind, choices, evidence, canUpload, busy, client, userId, perform }: Props) {
   const [error, setError] = useState('');

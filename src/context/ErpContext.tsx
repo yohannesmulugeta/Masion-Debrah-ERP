@@ -462,6 +462,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       productId: data.productId,
       locationId: data.locationId,
       quantity: data.quantity,
+      originalQuantity: data.quantity,
       status: 'active',
       expiresAt,
       reviewAt: new Date(data.reviewAt).toISOString(),

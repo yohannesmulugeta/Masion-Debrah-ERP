@@ -100,7 +100,8 @@ BEGIN
     PERFORM public.erp_refund_cancel_order(v_order, 'SMOKE-REF-INVALID', 'Too late');
     RAISE EXCEPTION 'Post-dispatch refund unexpectedly succeeded';
   EXCEPTION WHEN OTHERS THEN
-    IF SQLERRM NOT LIKE '%Dispatched orders%' THEN RAISE; END IF;
+    IF SQLERRM NOT IN ('Every dispatched item must return before refund; signed handover cannot be refunded',
+      'Dispatched orders require delivery review before refund') THEN RAISE; END IF;
   END;
 
   PERFORM set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000001', true);
