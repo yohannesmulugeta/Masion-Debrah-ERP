@@ -12,7 +12,7 @@ export function QuotationRegister({
   client,
   perform,
   busy,
-  openOrder,
+  openOrder, view='all', quoteId, onOpen,
 }: {
   data: WorkflowData;
   balances: Tables<'stock_balances'>[];
@@ -22,9 +22,10 @@ export function QuotationRegister({
   perform: Perform;
   busy: boolean;
   openOrder: (id: string) => void;
+  view?:'all'|'list'|'detail';quoteId?:string;onOpen?:(id:string)=>void;
 }) {
   const [search, setSearch] = useState('');
-  const quotes = data.quotes.filter((q) =>
+  const quotes = data.quotes.filter(q=>view!=='detail'||q.id===quoteId).filter((q) =>
     (q.reference + ' ' + q.customer_name + ' ' + quoteStatus(q)).toLowerCase().includes(search.toLowerCase()),
   );
   const activeAreas = new Set(locations.filter((l) => l.is_active).map((l) => l.id));
@@ -62,8 +63,9 @@ export function QuotationRegister({
           rejected: 'Record rejection',
           converted: 'Convert to order',
         };
+        if(view==='list') return <div className="live-order-record" key={q.id}><strong>{q.reference} · {q.customer_name}</strong><span>{money(lines.reduce((s,l)=>s+l.quantity*l.unit_price,0))} · {status} · {q.valid_until}</span><button onClick={()=>onOpen?.(q.id)}>View quotation</button></div>;
         return (
-          <details key={q.id} id={'quote-' + q.id} className="live-order-panel">
+          <details open={view==='detail'} key={q.id} id={'quote-' + q.id} className="live-order-panel">
             <summary>
               <strong>
                 {q.reference} · {q.customer_name}

@@ -2,14 +2,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeftRight, BookmarkCheck, Boxes, Building2, CreditCard,
   LayoutDashboard, Menu, PackageCheck, RefreshCw, ShieldCheck,
-  ShoppingCart, Truck,
+  ShoppingCart, Truck, MoreHorizontal,
 } from 'lucide-react';
 import type { Tables } from '../types/database.generated';
 
 import { isolatedReview } from './workflowData';
 
 export type LiveTab = 'overview' | 'products' | 'inventory' | 'operations' |
-  'orders' | 'reservations' | 'finance' | 'deliveries';
+  'orders' | 'reservations' | 'finance' | 'deliveries' | 'more';
 
 type Location = Tables<'locations'>;
 type Profile = Tables<'staff_profiles'>;
@@ -43,6 +43,15 @@ const navGroups: { title: string; items: { tab: LiveTab; label: string; icon: ty
     { tab: 'finance', label: 'Payments & Balances', icon: CreditCard },
     { tab: 'deliveries', label: 'Deliveries & Handover', icon: Truck },
   ] },
+];
+
+const simpleGroups: typeof navGroups = [
+  { title: 'Daily work', items: [
+    {tab:'orders',label:'Sales',icon:ShoppingCart,count:'orders'},
+    {tab:'finance',label:'Finance',icon:CreditCard},
+    {tab:'deliveries',label:'Warehouse',icon:Boxes},
+    {tab:'more',label:'More',icon:MoreHorizontal},
+  ]},
 ];
 
 export function LiveShell({
@@ -98,7 +107,7 @@ export function LiveShell({
         <div className="brand-sub">Private ERP & Inventory</div>
       </div>
       <nav className="sidebar-nav">
-        {navGroups.map(group => <div className="live-nav-group" key={group.title}>
+        {(isolatedReview ? simpleGroups : navGroups).map(group => <div className="live-nav-group" key={group.title}>
           <div className="nav-section-title">{group.title}</div>
           {group.items.map(item => {
             const Icon = item.icon;
@@ -118,7 +127,7 @@ export function LiveShell({
         <div className="header-left">
           <button className="menu-toggle" onClick={() => setMenuOpen(true)} aria-label="Open navigation"
             aria-controls="main-navigation" aria-expanded={menuOpen}><Menu size={22} aria-hidden="true" /></button>
-          <div className="header-loc-selector" title="Area used for stock totals and inventory">
+          <div hidden={isolatedReview && !['inventory','overview'].includes(currentTab)} className="header-loc-selector" title="Area used for stock totals and inventory">
             <Building2 size={16} color="var(--color-accent-text)" aria-hidden="true" />
             <label htmlFor="live-header-area">Stock view</label>
             <select id="live-header-area" value={selectedLocationId} onChange={event => onLocationChange(event.target.value)}>

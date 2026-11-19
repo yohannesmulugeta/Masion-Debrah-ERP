@@ -14,6 +14,7 @@ type Props = {
   balances: Balance[];
   locations: Location[];
   canManage: boolean;
+  tools?: boolean;
   busy: boolean;
   error?: string;
   message?: string;
@@ -76,7 +77,7 @@ function ProductPanel({ title, busy, onClose, children }: { title: string; busy:
   </dialog>;
 }
 
-export function ProductWorkspace({ products, balances, locations, canManage, busy, error, message, client, onReceiveProduct, perform }: Props) {
+export function ProductWorkspace({ products, balances, locations, canManage, busy, error, message, client, onReceiveProduct, perform, tools=true }: Props) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'draft' | 'active' | 'paused' | 'ethiopia'>(
     () => products.some(isInEthiopiaWebsiteCatalogue) ? 'ethiopia' : 'draft'
@@ -205,7 +206,7 @@ export function ProductWorkspace({ products, balances, locations, canManage, bus
   }
 
   return <>
-    <div className="live-product-toolbar"><div><strong>Manage your catalogue</strong><p>Review existing products or add a new product draft.</p></div>{canManage && <button className="live-primary" onClick={() => { setSelectedId(null); setDraftSku(''); setPanelMessage(''); setUploadError(''); setAdding(true); }}>+ Add product</button>}</div>
+    <div className="live-product-toolbar"><div><strong>Manage your catalogue</strong><p>Review existing products or add a new product draft.</p></div>{canManage && tools && <button className="live-primary" onClick={() => { setSelectedId(null); setDraftSku(''); setPanelMessage(''); setUploadError(''); setAdding(true); }}>+ Add product</button>}</div>
     <div className="live-summary-strip" aria-label="Product review summary">
       {filter === 'ethiopia' ? <>
         <span><strong>{catalogue.length}</strong> listed on website</span>
@@ -262,7 +263,7 @@ export function ProductWorkspace({ products, balances, locations, canManage, bus
     </div>
 
     {selected && <ProductPanel title={`Review ${selected.sku}`} busy={busy} onClose={() => setSelectedId(null)}><section className="live-card live-review-card" >
-      <p className="live-hint">Saved information is filled in. Complete missing fields or update a value; blank fields keep saved information. SKU: <strong>{selected.sku}</strong>.</p>
+      <p className="live-hint">{canManage?'Saved information is filled in. Complete missing fields or update a value; blank fields keep saved information.':'Company catalogue details and current stock.'} SKU: <strong>{selected.sku}</strong>.</p>
       {error && <p className="live-panel-feedback live-error" role="alert">{error}</p>}{(message || panelMessage) && <p className="live-panel-feedback" role="status">{message || panelMessage}</p>}
       <div className="live-selected-product">
         {selected.image_url ? <img src={selected.image_url} alt={selected.name} /> : <span className="live-image-pending">Photo pending</span>}
@@ -306,7 +307,7 @@ export function ProductWorkspace({ products, balances, locations, canManage, bus
         {duplicate && <div className="live-duplicate" role="status"><strong>This SKU already exists: {duplicate.name}</strong><p>Open its review to complete missing information.</p><button type="button" onClick={() => { setAdding(false); setPanelMessage(''); setUploadError(''); setSelectedId(duplicate.id); }}>Review existing product</button></div>}
         <button className="live-primary" disabled={busy || !!duplicate}>{busy ? 'Saving...' : 'Create product draft'}</button>
       </form></section></ProductPanel>}
-    {canManage && <details className="live-price-tools"><summary>Bulk price update</summary>
+    {canManage && tools && <details className="live-price-tools"><summary>Bulk price update</summary>
       <section className="live-card"><h3>Apply approved price list</h3>
         <p className="live-hint">Paste SKU and ETB price, one per line. All rows are checked and saved together. This does not activate products.</p>
         <form onSubmit={submitPrices}>

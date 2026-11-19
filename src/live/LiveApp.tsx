@@ -9,6 +9,7 @@ import { OpeningStockWorkspace } from './OpeningStockWorkspace';
 import { StockOperations } from './StockOperations';
 import { EvidenceAttachment } from './EvidenceAttachment';
 import { dispatchRetry } from './dispatchRetry';
+import { SimplifiedApp } from './SimplifiedApp';
 import { OrderDetail } from './OrderDetail';
 import { Field, Select, WorkflowForm, val } from './workflowForms';
 import { allRows, emptyWorkflow, isolatedReview, readWorkflow, type WorkflowData } from './workflowData';
@@ -137,6 +138,7 @@ export function LiveApp() {
   const client = supabase;
 
   const refresh = useCallback(async () => { setData(await readData()); }, []);
+  const clearFeedback=useCallback(()=>{setError('');setMessage('')},[]);
   useEffect(() => {
     if (!client) return;
     let active = true;
@@ -237,7 +239,7 @@ export function LiveApp() {
   const stockViewName = selectedLocationId === 'all' ? 'all areas' : names.location.get(selectedLocationId) ?? 'the selected area';
   const tabTitles: Record<LiveTab, string> = {
     overview: 'Ethiopia Operations Overview', products: 'Products & Prices',
-    inventory: 'Stock by Area', operations: 'Receipts & Transfers',
+    inventory: 'Stock by Area', operations: 'Receipts & Transfers', more:'More',
     orders: 'Showroom Orders', reservations: 'Reservations (Holds)',
     finance: 'Payments & Balances', deliveries: 'Deliveries & Handover',
   };
@@ -434,6 +436,11 @@ export function LiveApp() {
     setTab('orders');setSelectedOrderId(id);setOrderFilter('all');
     window.setTimeout(()=>document.getElementById('selected-order-title')?.focus(),0);
   }
+  if(isolatedReview) return <SimplifiedApp data={data} client={client} perform={perform} busy={busy}
+    profile={profile} actor={testingActor ?? session?.user.id ?? ''} testing={!!testingActor}
+    selectedLocation={selectedLocationId} onLocation={setSelectedLocationId} onRefresh={()=>void manualRefresh()}
+    onSignOut={()=>void client.auth.signOut()} onScope={setTab} onRouteChange={clearFeedback} error={error} message={message} failure={failure}
+    canSales={canSales} canStock={canStock} canFinance={canFinance} dispatchForm={dispatchForm} handoverForm={handoverForm}/>;
   return <LiveShell currentTab={tab} onNavigate={next => { setTab(next); setError(''); setMessage(''); setReceiptProductId(''); setWorkflowOrderId(''); setFailure(null); }}
     locations={data.locations} selectedLocationId={selectedLocationId} onLocationChange={setSelectedLocationId}
     profile={profile} openOrders={openOrders.length} activeReservations={activeReservations.length}

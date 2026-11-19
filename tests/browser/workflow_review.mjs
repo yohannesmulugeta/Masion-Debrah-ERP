@@ -82,9 +82,12 @@ try {
     },
     { suffix, api },
   );
+
   await page.reload();
-  await nav('Showroom Orders');
-  await button(page, 'Create quotation').click();
+  await page.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
+  assert.equal(await page.locator('nav .nav-item').count(), 4);
+  await button(page, 'Quotations').click();
+  await button(page, 'New quotation').click();
   const form = section('Create quotation').locator('form');
   await form.getByLabel('Customer name').fill(customer);
   await form.getByLabel('Customer phone').fill('000');
@@ -94,11 +97,10 @@ try {
   await form.getByRole('combobox', { name: /^Product/ }).selectOption(fixture.p);
   await form.getByLabel('Quantity', { exact: true }).fill('2');
   await button(form, 'Save draft quotation').click();
-  await success('Draft quotation saved');
-  const quote = section('Quotation register').locator('details').filter({ hasText: customer });
-  await quote.locator('summary').click();
-  await button(quote, 'Mark sent').click();
-  await button(quote, 'Record acceptance').click();
+  const quoteRow = page.locator('.live-order-record').filter({ hasText: customer });
+  await button(quoteRow, 'View quotation').click();
+  await button(page, 'Mark sent').click();
+  await button(page, 'Record acceptance').click();
   await page.route(
     '**/rpc/erp_convert_quotation',
     async (route) => {
@@ -107,154 +109,133 @@ try {
     },
     { times: 1 },
   );
-  await button(quote, 'Convert to order').click();
+  await button(page, 'Convert to order').click();
   await page.getByRole('alert').waitFor();
-  await button(quote, 'Convert to order').click();
-  await button(quote, 'Open linked sales order').click();
+  await button(page, 'Convert to order').click();
+  await button(page, 'Open linked sales order').click();
   const order = await page.locator('#selected-order-title').innerText();
-  await nav('Payments & Balances');
-  const finance = section('Record Finance-confirmed payment').locator('form');
-  const option = await finance.locator('option').filter({ hasText: order }).getAttribute('value');
-  await finance.getByLabel('Order with balance due').selectOption(option);
-  await finance.getByLabel('Amount in ETB').fill('250.50');
-  await finance.getByLabel('Payment method').selectOption('cash');
-  await finance.getByLabel('Verified payment reference').fill('PAY-' + suffix);
-  await button(finance, 'Record payment').click();
+  assert.equal(await page.getByText('Order timeline', { exact: true }).count(), 0);
+  await button(page, 'Open finance').click();
+  assert.equal(await page.getByLabel('Order', { exact: true }).count(), 0);
+  await page.getByLabel('Amount in ETB').fill('50');
+  await page.getByLabel('Payment method').selectOption('cash');
+  await page.getByLabel('Verified payment reference').fill('DEPOSIT-' + suffix);
+  await button(page, 'Record payment').click();
   await success('Payment recorded');
-  const proof = section('Payment proof');
-  const payId = await proof
-    .locator('option')
-    .filter({ hasText: 'PAY-' + suffix })
-    .getAttribute('value');
-  await proof.getByLabel('Recorded payment').selectOption(payId);
-  const testPdf = process.env.MAISON_REVIEW_PDF === '1';
-  const proofFile = {
-    name: 'proof.png',
-    mimeType: 'image/png',
-    buffer: Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jH0AAAAAASUVORK5CYII=',
-      'base64',
-    ),
-  };
-  if (testPdf) {
-    const receipt = await browser.newPage();
-    await receipt.setContent('<h1>Isolated payment receipt</h1>');
-    Object.assign(proofFile, { name: 'proof.pdf', mimeType: 'application/pdf', buffer: await receipt.pdf() });
-    await receipt.close();
+  await button(page, 'Back to order').click();
+  await button(page, 'Reservation').click();
+  await button(page, 'Reserve stock').click();
+  await page.getByLabel('Stock area').selectOption(fixture.wh);
+  await page.getByLabel('Quantity', { exact: true }).fill('2');
+  await button(page, 'Reserve stock').click();
+  await success('Stock reserved');
+  await button(page, 'Back to order').click();
+  await button(page, 'Payments').click();
+  await button(page, 'Record payment').click();
+  await page.getByLabel('Amount in ETB').fill('200.50');
+  await page.getByLabel('Payment method').selectOption('bank_transfer');
+  await page.getByLabel('Verified payment reference').fill('FINAL-' + suffix);
+  await button(page, 'Record payment').click();
+  await success('Payment recorded');
+  await button(page, 'Back to order').click();
+  for (let i = 1; i <= 2; i++) {
+    await button(page, 'Open deliveries').click();
+    await page.getByRole('heading', { name: 'Prepare order', exact: true }).waitFor();
+    await page.getByLabel('Quantity to prepare').fill('1');
+    await page.getByLabel('Requested destination').fill('Review destination');
+    assert.equal(await page.getByLabel('Intended recipient').inputValue(), customer);
+    assert.equal(await page.getByLabel('Recipient phone').inputValue(), '000');
+    if (i === 1) {
+      await page.getByLabel('Problem to review').fill('Packaging needs review');
+      await button(page, 'Record preparation issue').click();
+      await page.locator('details[id^="batch-"]').waitFor();
+    }
+    for (const label of [
+      'Correct product and SKU',
+      'Correct quantity',
+      'Condition checked',
+      'Packed and protected',
+    ])
+      await page.getByLabel(label, { exact: true }).check();
+    await button(page, 'Ready for dispatch').click();
+    await page.getByLabel('Driver or collector').fill('Test driver');
+    await page.getByLabel('Contact number').fill('000');
+    await page.getByLabel('Assigned delivery date').fill('2099-10-01');
+    await button(page, 'Assign driver').click();
+    await page.getByLabel(/Warehouse handed/).check();
+    await page.getByLabel('Pickup document reference').fill('PICK-' + suffix + '-' + i);
+    await button(page, 'Confirm pickup and dispatch').click();
+    await success('dispatch posted');
+    assert.equal(await page.getByLabel('Actual recipient').inputValue(), customer);
+    await page.getByLabel('Signed handover reference').fill('SIGN-' + suffix + '-' + i);
+    await page.getByLabel('Signed document', { exact: true }).setInputFiles({
+      name: 'signed.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jH0AAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    });
+    await button(page, 'Complete signed handover').click();
+    await success('Signed customer handover recorded');
+    await button(page, 'Back to order').click();
+    const state = await page.locator('.live-order-status').innerText();
+    assert.equal(state.toLowerCase(), i === 1 ? 'partially dispatched' : 'delivered');
   }
-  await proof.getByLabel('PDF or image, maximum 10 MB').setInputFiles(proofFile);
-  await button(proof, 'Attach private file').click();
-  await success('Payment proof attached');
-  const proofVerified = await page.evaluate(
-    async ({ id, testPdf }) => {
-      const { supabase: db } = await import('/src/lib/supabase.ts');
-      const { data: e } = await db.from('erp_evidence').select('storage_path').eq('payment_id', id).single();
-      const { data: url } = await db.storage.from('erp-private-evidence').createSignedUrl(e.storage_path, 60);
-      const bytes = new Uint8Array(await (await fetch(url.signedUrl)).arrayBuffer());
-      return testPdf
-        ? new TextDecoder().decode(bytes.slice(0, 5)) === '%PDF-'
-        : bytes[0] === 137 && bytes[1] === 80;
-    },
-    { id: payId, testPdf },
-  );
-  assert.equal(proofVerified, true);
-  await nav('Deliveries & Handover');
-  const prep = section('Picking and dispatch preparation');
-  await prep.getByText('Start a pick list', { exact: true }).click();
-  const pick = prep.locator('form').first();
-  await pick
-    .getByLabel('Fully paid order item')
-    .selectOption(await pick.locator('option').filter({ hasText: order }).getAttribute('value'));
-  await pick.getByLabel('Source and unreserved stock').selectOption(fixture.wh);
-  await pick.getByLabel('Pick quantity').fill('2');
-  await pick.getByLabel('Requested destination').fill('Review destination');
-  await pick.getByLabel('Intended recipient').fill(customer);
-  await pick.getByLabel('Recipient phone').fill('000');
-  await button(pick, 'Confirm pick quantity').click();
-  await success('Pick list started');
-  const batch = prep.locator('details[id]').filter({ hasText: order });
-  await batch.locator('summary').first().click();
-  await batch.getByLabel(/Inspection notes/).fill('Packaging torn');
-  await button(batch, 'Record inspection').click();
-  await batch.locator('summary').first().filter({ hasText: 'Inspection failed' }).waitFor();
-  for (const label of [
-    'Correct SKU',
-    'Correct quantity',
-    'Visible condition acceptable',
-    'Packaging condition acceptable',
-  ])
-    await batch.getByLabel(label).check();
-  await batch.getByLabel(/Inspection notes/).fill('Repacked and checked');
-  await button(batch, 'Record inspection').click();
-  await button(batch, 'Mark packed and ready').click();
-  await batch.getByLabel('Driver or collector').fill('Test driver');
-  await batch.getByLabel('Contact number').fill('000');
-  await batch.getByLabel('Assigned delivery date').fill('2099-10-01');
-  await button(batch, 'Assign driver').click();
-  await batch.getByLabel(/Warehouse handed/).check();
-  await batch.getByLabel('Pickup document reference').fill('PICK-' + suffix);
-  await button(batch, 'Confirm pickup and dispatch').click();
-  await success('dispatch posted');
-  await batch.getByLabel('Actual recipient').fill('Test recipient');
-  await batch.getByLabel('Signed handover reference').fill('SIGNED-' + suffix);
-  await batch.getByLabel('Signed document', { exact: true }).setInputFiles({
-    name: 'review.png',
-    mimeType: 'image/png',
-    buffer: Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jH0AAAAAASUVORK5CYII=',
-      'base64',
-    ),
-  });
-  await button(batch, 'Complete signed handover').click();
-  await success('Signed customer handover recorded');
+  await button(page, 'History').click();
+  await page.getByText('Delivery completed', { exact: true }).waitFor();
+  assert.ok((await page.getByText('Driver pickup confirmed', { exact: true }).count()) === 2);
+  const route = page.url();
+  await page.reload();
+  await page.getByText('Delivery completed', { exact: true }).waitFor();
+  assert.equal(page.url(), route);
+  await page.goBack();
+  await page.getByRole('heading', { name: 'Order overview', exact: true }).waitFor();
+  await nav('Warehouse');
+  await button(page, 'Room transfers').click();
+  await button(page, 'Request transfer').click();
+  await page.getByLabel('SKU and product').selectOption(fixture.p);
+  await page.getByLabel('From', { exact: true }).selectOption(fixture.wh);
+  await page.getByLabel('To', { exact: true }).selectOption(fixture.sr);
+  await page.getByLabel('Requested quantity').fill('3');
+  const reference = 'MOVE-' + suffix;
+  await page.getByLabel('Request reference').fill(reference);
+  await page.getByLabel('Reason', { exact: true }).fill('Test showroom transfer');
+  await button(page, 'Submit request').click();
+  await button(page, 'Approve').click();
+  await button(page, 'Issue approved stock').click();
+  await button(page, 'Go to destination receipt').click();
+  await page.getByLabel('Sellable units that arrived').fill('2');
+  await page.getByLabel('Explain any shortage or damage').fill('One missing test unit');
+  await button(page, 'Record arrival').click();
+  await success('Arrival recorded');
+  await nav('More');
+  await button(page, 'Reports').click();
+  await button(page, 'Work queues').click();
+  const discrepancy = page
+    .locator('details')
+    .filter({ has: page.locator('summary').filter({ hasText: 'Exceptions · Transfer discrepancies' }) });
+  await discrepancy.locator('summary').click();
+  await button(discrepancy, reference).click();
+  assert.match(await page.locator('main').innerText(), /One missing test unit/);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
-  await nav('Showroom Orders');
-  await page.locator('.live-order-filters select').selectOption('all');
-  await page.getByLabel('Find order').fill(order);
-  await button(page, 'View order ' + order).click();
-  await page.getByText('Driver pickup confirmed', { exact: true }).waitFor();
-  await page.getByText('Signed document attached', { exact: true }).waitFor();
-  assert.match(await page.locator('.live-order-status').innerText(), /delivered/i);
+  await page.getByRole('heading', { name: 'Receive transfer', exact: true }).waitFor();
   assert.ok(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     'Mobile page overflows',
   );
-  await nav('Receipts & Transfers');
-  const requests = section('Transfer requests');
-  await requests.getByText('Request a room transfer', { exact: true }).click();
-  const request = requests.locator('form').first();
-  await request.getByLabel('SKU and product').selectOption(fixture.p);
-  await request.getByLabel('From', { exact: true }).selectOption(fixture.wh);
-  await request.getByLabel('To', { exact: true }).selectOption(fixture.sr);
-  await request.getByLabel('Requested quantity').fill('3');
-  const reference = 'MOVE-' + suffix;
-  await request.getByLabel('Request reference').fill(reference);
-  await request.getByLabel('Reason', { exact: true }).fill('Review showroom count');
-  await button(request, 'Submit request').click();
-  await success('Transfer requested');
-  const reviewed = requests.locator('details[id]').filter({ hasText: reference });
-  await reviewed.locator('summary').click();
-  await button(reviewed, 'Approve').click();
-  await button(reviewed, 'Issue approved stock').click();
-  const physical = section('Transfer register');
-  const shipment = physical.getByRole('row').filter({ hasText: reference });
-  await button(shipment, 'Confirm arrival').click();
-  await physical.getByLabel('Sellable units that arrived').fill('2');
-  await physical.getByLabel('Explain any shortage or damage').fill('One unit missing on arrival');
-  await button(physical, 'Record arrival').click();
-  await success('Arrival recorded');
-  await reviewed.getByText(/Outstanding in transit or discrepancy 1/).waitFor();
-  await nav('Dashboard');
-  await page.locator('summary').filter({ hasText: 'Exceptions · Transfer discrepancies' }).click();
-  await button(section('Work queues'), reference).click();
-  assert.match(await shipment.innerText(), /One unit missing on arrival/);
+  await nav('Sales');
+  await page.getByLabel('Show', { exact: true }).selectOption('all');
+  await page.getByLabel('Find order').fill(order);
+  await button(page.locator('tr').filter({ hasText: order }), 'View order').click();
+  if (process.env.MAISON_REVIEW_SCREENSHOT)
+    await page.screenshot({ path: process.env.MAISON_REVIEW_SCREENSHOT, fullPage: true });
   assert.deepEqual(errors, []);
   console.log(
-    'Pass: quotation, lost-response retry, payment, failed/repeated inspection, packing, pickup, dispatch, private upload, signed delivery, refresh, mobile order timeline, transfer request, short receipt and dashboard drill-down.',
+    'Pass: four main pages, quotation retry, linked order, deposit reservation, full payment, combined checklist failure/review, partial batches, pickup, signed files, history subpage, refresh/back, transfer shortage and mobile layout.',
   );
 } catch (error) {
-  console.error('Failed requests:', failures);
   console.error('Visible alerts:', await page.getByRole('alert').allTextContents());
   throw error;
 } finally {

@@ -1,5 +1,7 @@
 # Maison Debrah ERP implementation status
 
+**20 November 2026.** The isolated preview now uses Sales, Finance, Warehouse and More, with separate task and record pages and one preparation checklist. See the [short preview walkthrough](SIMPLIFIED_PREVIEW.md) for navigation and verification. Two additive preparation RPC migrations are applied to the disposable local project. Shared release still awaits owner approval.
+
 **19 November 2026.** The professional workflow upgrade is implemented on the local feature branch and tested in a disposable environment. The [workflow report](PROFESSIONAL_WORKFLOWS.md) records the audit, new screens, verification results, limitations and release requirements.
 
 ## Workflow update — 11 November 2026, pending staff walkthrough

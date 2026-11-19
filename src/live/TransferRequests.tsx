@@ -10,7 +10,7 @@ export function TransferRequests({
   products,
   client,
   perform,
-  busy,
+  busy, view='all', requestId, onCreated, onReceive,
 }: {
   requests: Tables<'erp_transfer_requests'>[];
   transfers: Tables<'erp_room_transfers'>[];
@@ -19,13 +19,14 @@ export function TransferRequests({
   client: Client;
   perform: Perform;
   busy: boolean;
+  view?:'all'|'create'|'detail';requestId?:string;onCreated?:(id:string)=>void;onReceive?:(id:string)=>void;
 }) {
   const attempt = useRef(crypto.randomUUID());
   const name = (list: Option[], id: string) => list.find((o) => o.value === id)?.label ?? id;
   return (
     <section className="live-card">
       <h3>Transfer requests</h3>
-      <details>
+      {view!=='detail' && <details open={view==='create'}>
         <summary>Request a room transfer</summary>
         <WorkflowForm
           perform={perform}
@@ -42,7 +43,7 @@ export function TransferRequests({
               p_responsible: val(f, 'responsible'),
               p_notes: val(f, 'notes'),
             });
-            if (!result.error) attempt.current = crypto.randomUUID();
+            if (!result.error) {onCreated?.(attempt.current);attempt.current = crypto.randomUUID()}
             return result;
           }}
         >
@@ -58,9 +59,9 @@ export function TransferRequests({
           </div>
           <button disabled={busy}>Submit request</button>
         </WorkflowForm>
-      </details>
+      </details>}
       {!requests.length && <p className="live-empty">No transfer requests.</p>}
-      {requests.map((r) => {
+      {view!=='create' && requests.filter(r=>view==='all'||r.id===requestId).map((r) => {
         const t = transfers.find((t) => t.id === r.transfer_id);
         const status = t
           ? t.received_at
@@ -72,7 +73,7 @@ export function TransferRequests({
             ? 'Ready to issue'
             : r.decision;
         return (
-          <details id={'request-' + r.id} key={r.id} className="live-order-panel">
+          <details open={view==='detail'} id={'request-' + r.id} key={r.id} className="live-order-panel">
             <summary>
               {r.reference} · {name(products, r.product_id)} · {status}
             </summary>
@@ -158,7 +159,7 @@ export function TransferRequests({
                 Issue approved stock
               </button>
             )}
-            {t && !t.received_at && <a href={'#transfer-' + t.id}>Go to destination receipt</a>}
+            {t && !t.received_at && <button onClick={()=>onReceive?onReceive(t.id):document.getElementById('transfer-'+t.id)?.scrollIntoView()}>Go to destination receipt</button>}
           </details>
         );
       })}

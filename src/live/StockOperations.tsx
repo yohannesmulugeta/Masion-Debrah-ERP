@@ -11,6 +11,9 @@ type Props = {
   transfers: Tables<'erp_room_transfers'>[];
   receipts: Tables<'stock_movements'>[];
   initialProduct: string;
+  view?: 'all'|'receipt'|'transfer'|'transfer-register'|'receipts';
+  company?: string;
+  initialTransfer?:string;
   canStock: boolean;
   busy: boolean;
   client: Client;
@@ -22,12 +25,12 @@ const extensions: Record<string, string> = {
 };
 const field = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
 
-export function StockOperations({ products, locations, balances, transfers, receipts, initialProduct, canStock, busy, client, actor, perform }: Props) {
+export function StockOperations({ products, locations, balances, transfers, receipts, initialProduct, canStock, busy, client, actor, perform, view='all', company, initialTransfer='' }: Props) {
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [preview, setPreview] = useState(false);
   const [attachmentUploaded, setAttachmentUploaded] = useState(false);
   const [feedback, setFeedback] = useState('');
-  const [receivingId, setReceivingId] = useState('');
+  const [receivingId, setReceivingId] = useState(initialTransfer);
   const receiving = transfers.find(transfer => transfer.id === receivingId && transfer.received_at === null);
   const activeAreas = locations.filter(area => area.is_active);
   const productName = (id: string) => {
@@ -100,7 +103,7 @@ export function StockOperations({ products, locations, balances, transfers, rece
   return <>
     {feedback && <p className="live-error" role="alert">{feedback}</p>}
     {canStock && <div className="live-grid">
-      <section className="live-card">
+      {(view==='all'||view==='receipt') && <section className="live-card">
         <h3>Receive at Warehouse</h3>
         {preview && receipt ? <>
           <p><strong>{receipt.quantity}</strong> units of {productName(receipt.product)}</p>
@@ -113,7 +116,7 @@ export function StockOperations({ products, locations, balances, transfers, rece
         </> : <form onSubmit={reviewReceipt}>
           <label className="live-field"><span>Product</span><select name="product" required defaultValue={receipt?.product ?? initialProduct}><option value="">Choose…</option>{productChoices}</select></label>
           <label className="live-field"><span>Quantity received</span><input name="quantity" type="number" min="1" max="2147483647" step="1" required defaultValue={receipt?.quantity} /></label>
-          <label className="live-field"><span>Supplier</span><input name="supplier" required defaultValue={receipt?.supplier} /></label>
+          <label className="live-field"><span>{company?'Source company':'Supplier'}</span><input name="supplier" required readOnly={!!company} defaultValue={receipt?.supplier ?? company} /></label>
           <label className="live-field"><span>Invoice or delivery note reference</span><input name="reference" required defaultValue={receipt?.reference} /></label>
           <label className="live-field"><span>Notes</span><input name="notes" defaultValue={receipt?.notes} /></label>
           <label className="live-field"><span>Invoice or delivery note (optional)</span><input name="document" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" /></label>
@@ -122,8 +125,8 @@ export function StockOperations({ products, locations, balances, transfers, rece
           }}>Remove attachment</button></p>}
           <button className="live-primary" disabled={busy || !products.length}>Review receipt</button>
         </form>}
-      </section>
-      <section className="live-card">
+      </section>}
+      {(view==='all'||view==='transfer') && <section className="live-card">
         <h3>Dispatch stock transfer</h3>
         <p className="live-hint">Units leave the source on dispatch and enter destination stock after arrival confirmation.</p>
         <form onSubmit={event => {
@@ -153,9 +156,9 @@ export function StockOperations({ products, locations, balances, transfers, rece
           <label className="live-field"><span>Notes</span><input name="notes" /></label>
           <button className="live-primary" disabled={busy || !products.length || activeAreas.length < 2}>Dispatch transfer</button>
         </form>
-      </section>
+      </section>}
     </div>}
-    <section className="live-card"><h3>Transfer register</h3>
+    {(view==='all'||view==='transfer-register') && <section className="live-card"><h3>Transfer register</h3>
       {transfers.length === 0 ? <p className="live-empty">No staged transfers yet.</p> : <div className="live-table-wrap"><table>
         <thead><tr><th>Reference</th><th>Product</th><th>Route</th><th>Sent</th><th>Received</th><th>Status</th><th>Action</th></tr></thead>
         <tbody>{transfers.map(item => <tr id={"transfer-"+item.id} tabIndex={-1} key={item.id}><td>{item.reference}</td><td>{productName(item.product_id)}</td>
@@ -177,8 +180,8 @@ export function StockOperations({ products, locations, balances, transfers, rece
         <button className="live-primary" disabled={busy}>Record arrival</button>{' '}
         <button type="button" disabled={busy} onClick={() => setReceivingId('')}>Cancel</button>
       </form>}
-    </section>
-    <section className="live-card"><h3>Warehouse receipt register</h3>
+    </section>}
+    {(view==='all'||view==='receipts') && <section className="live-card"><h3>Warehouse receipt register</h3>
       {receipts.length === 0 ? <p className="live-empty">No supplier receipts posted through this screen yet.</p> : <div className="live-table-wrap"><table>
         <thead><tr><th>Reference</th><th>Supplier</th><th>Product</th><th>Quantity</th><th>Document</th></tr></thead>
         <tbody>{receipts.map(item => <tr key={item.id}><td>{item.reference_no}</td><td>{item.supplier_name}</td>
@@ -186,6 +189,6 @@ export function StockOperations({ products, locations, balances, transfers, rece
           <td>{item.receipt_document_path ? <button type="button" onClick={() => void openDocument(item.receipt_document_path!)}>{item.receipt_document_name}</button> : '—'}</td>
         </tr>)}</tbody>
       </table></div>}
-    </section>
+    </section>}
   </>;
 }

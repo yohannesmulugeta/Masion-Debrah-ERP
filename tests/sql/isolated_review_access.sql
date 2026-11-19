@@ -16,7 +16,7 @@ BEGIN
    END IF;
  END LOOP;
  FOR f IN SELECT oid::regprocedure FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN
- ('erp_quote_create','erp_quote_decide','erp_convert_quotation','erp_transfer_request','erp_transfer_decide','erp_pick_batch','erp_prepare_batch','erp_sign_prepared','erp_flag_issue','erp_resolve_issue')
+ ('erp_prepare_order_batch','erp_check_and_pack','erp_quote_create','erp_quote_decide','erp_convert_quotation','erp_transfer_request','erp_transfer_decide','erp_pick_batch','erp_prepare_batch','erp_sign_prepared','erp_flag_issue','erp_resolve_issue')
  LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO anon',f); END LOOP;
 END $$;
 NOTIFY pgrst,'reload schema';

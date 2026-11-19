@@ -68,6 +68,10 @@ export function Select({
     </label>
   );
 }
+export function FixedRecord({name,label,value}: {name:string;label:string;value:string}) {
+  return <><input type="hidden" name={name} value={value}/><p className="live-fixed-record">{label}</p></>;
+}
+
 export function WorkflowForm({
   perform,
   save,

@@ -1537,6 +1537,31 @@ export type Database = {
       }
     }
     Functions: {
+      erp_prepare_order_batch: {
+        Args: {
+          p_address: string
+          p_checks: Json
+          p_id: string
+          p_line: string
+          p_notes: string
+          p_phone: string
+          p_quantity: number
+          p_recipient: string
+          p_reference: string
+          p_source: string
+        }
+        Returns: string
+      }
+      erp_check_and_pack: {
+        Args: {
+          p_checks: Json
+          p_id: string
+          p_notes: string
+          p_quantity: number
+          p_reference: string
+        }
+        Returns: string
+      }
       erp_flag_issue: {
         Args: {
           p_area: string

@@ -1,0 +1,110 @@
+.workspace-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  margin-bottom: 24px;
+}
+.workspace-heading h1 {
+  font: 400 1.9rem var(--font-serif);
+  color: var(--color-primary-dark);
+}
+.workspace-heading h1:focus {
+  outline: none;
+}
+.workspace-heading p {
+  margin-top: 8px;
+  color: var(--color-text-muted);
+}
+.workspace-toolbar {
+  margin-bottom: 20px;
+}
+.workspace-menu {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin: 20px 0;
+}
+.workspace-menu button {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  align-items: center;
+  text-align: left;
+  padding: 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  color: var(--color-primary-dark);
+  font: 600 0.92rem var(--font-sans);
+  cursor: pointer;
+}
+.workspace-menu button:hover {
+  background: var(--color-bg-subtle);
+}
+.workspace-content > .live-card {
+  max-width: 100%;
+  margin-bottom: 20px;
+}
+.workspace-content > h2 {
+  font: 400 1.35rem var(--font-serif);
+  margin: 24px 0 16px;
+}
+.workspace-content > .live-actions {
+  margin-bottom: 20px;
+}
+.live-order-view-overview .live-order-workspace-grid,
+.live-order-view-payments .live-order-workspace-grid,
+.live-order-view-reservations .live-order-workspace-grid,
+.live-order-view-history .live-order-workspace-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.live-order-column:empty {
+  display: none;
+}
+.live-order-view-overview .live-finance-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  margin: 18px 0;
+}
+.live-order-view-overview .live-finance-totals > div {
+  display: grid;
+  gap: 6px;
+}
+.live-order-view-overview .live-finance-totals dd {
+  text-align: left;
+  font-size: 1.2rem;
+}
+.live-fixed-record {
+  font-weight: 600;
+}
+.workspace-content .live-empty {
+  padding: 20px;
+}
+.workspace-content form {
+  max-width: 780px;
+}
+.workspace-content > .live-order-filters {
+  margin-bottom: 16px;
+  background: #fff;
+  border: 1px solid var(--color-border);
+}
+.live-app .header-loc-selector[hidden] {
+  display: none;
+}
+@media (max-width: 600px) {
+  .workspace-heading {
+    flex-direction: column;
+    gap: 12px;
+  }
+  .workspace-menu {
+    grid-template-columns: 1fr 1fr;
+  }
+  .workspace-menu button {
+    padding: 14px;
+  }
+  .workspace-heading h1 {
+    font-size: 1.65rem;
+  }
+}

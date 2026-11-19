@@ -33,6 +33,9 @@ if ($network -notin $networks) {
 supabase start --workdir $reviewRoot --network-id $network --exclude logflare --exclude edge-runtime --exclude imgproxy --exclude mailpit --exclude postgres-meta --exclude realtime --exclude studio --exclude vector | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Local Supabase startup failed.' }
 
+supabase migration up --local --workdir $reviewRoot | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'Could not apply the pending disposable review migrations.' }
+
 $fixture = Get-Content -Raw -LiteralPath (Join-Path $repo 'tests/sql/isolated_review_access.sql')
 ("SET maison.disposable_review='yes';" + $fixture) | docker exec -i $database psql -q -v ON_ERROR_STOP=1 -U postgres -d postgres
 if ($LASTEXITCODE -ne 0) { throw 'Could not enable the disposable review fixture.' }
