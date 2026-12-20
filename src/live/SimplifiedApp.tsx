@@ -8,6 +8,8 @@ import type { Data } from './LiveApp';
 import { LiveShell, type LiveTab } from './LiveShell';
 import { ProductWorkspace } from './ProductWorkspace';
 import { WorkspaceReports } from './WorkspaceReports';
+import { WorkspaceDashboard } from './WorkspaceDashboard';
+import { PurchaseWorkspace } from './PurchaseWorkspace';
 import { WorkflowQueues } from './WorkflowQueues';
 import { Field, WorkflowForm, val, type Client, type Perform, type Option } from './workflowForms';
 import { etTime } from './workflowPresentation';
@@ -26,6 +28,7 @@ export function SimplifiedApp({
   selectedLocation,
   onLocation,
   onRefresh,
+  onDataChanged,
   onSignOut,
   onScope,
   onRouteChange,
@@ -48,6 +51,7 @@ export function SimplifiedApp({
   selectedLocation: string;
   onLocation: (v: string) => void;
   onRefresh: () => void;
+  onDataChanged: () => Promise<void>;
   onSignOut: () => void;
   onScope: (v: LiveTab) => void;
   onRouteChange: () => void;
@@ -86,18 +90,20 @@ export function SimplifiedApp({
     'reservations',
   ];
   const scope: LiveTab =
-    page === 'overview'
+    page === 'dashboard'
       ? 'overview'
+      : ['overview', 'queues', 'issues'].includes(page)
+        ? 'reports'
       : page === 'inventory'
         ? 'inventory'
         : financePages.includes(page)
           ? 'finance'
           : salesPages.includes(page)
             ? 'orders'
-            : ['more', 'catalogue', 'catalogueAdmin', 'issues', 'opening', 'queues'].includes(page)
-              ? 'more'
+            : ['catalogue', 'catalogueAdmin'].includes(page)
+              ? 'products'
               : 'deliveries';
-  const navScope: LiveTab = scope === 'overview' ? 'more' : scope === 'inventory' ? 'deliveries' : scope;
+  const navScope: LiveTab = scope === 'inventory' ? 'deliveries' : scope;
   useEffect(() => onScope(scope), [scope, onScope]);
   useEffect(onRouteChange, [page, orderId, record, onRouteChange]);
   const link = (text: string, target: WorkspacePage, targetOrder = orderId, targetRecord = '') => (
@@ -105,32 +111,31 @@ export function SimplifiedApp({
       {text}
     </button>
   );
-  const cards = (entries: [string, WorkspacePage][]) => (
-    <div className="workspace-menu">
-      {entries.map(([title, target]) => (
-        <button key={target} onClick={() => go(target, orderId)}>
-          {title}
-          <span aria-hidden="true">→</span>
-        </button>
-      ))}
-    </div>
-  );
   const parentPage: WorkspacePage =
     scope === 'finance'
       ? 'finance'
       : ['deliveries', 'inventory'].includes(scope)
         ? 'warehouse'
-        : scope === 'more' || scope === 'overview'
-          ? 'more'
+        : scope === 'products'
+          ? 'catalogue'
+        : scope === 'reports'
+          ? 'overview'
+          : scope === 'overview'
+            ? 'dashboard'
           : 'sales';
   const viewOrder = (id: string) => go('order', id);
   function nextOrderAction(target: LiveTab) {
+    if (target === 'inventory') {
+      go('inventory');
+      return;
+    }
     if (target === 'finance') {
       go('payment', orderId);
       return;
     }
     if (target === 'reservations') {
-      go('orderReservations', orderId);
+      go(data.reservations.some((hold) => hold.order_id === orderId && hold.status === 'active')
+        ? 'orderReservations' : 'reserve', orderId);
       return;
     }
     const active = batches.find((b) => !['void', 'dispatched'].includes(b.stage));
@@ -150,7 +155,9 @@ export function SimplifiedApp({
     <LiveShell
       currentTab={navScope}
       onNavigate={(t) =>
-        go(t === 'orders' ? 'sales' : t === 'deliveries' ? 'warehouse' : t === 'finance' ? 'finance' : 'more')
+        go(t === 'orders' ? 'sales' : t === 'deliveries' ? 'warehouse' : t === 'finance' ? 'finance'
+          : t === 'products' ? 'catalogue' : t === 'overview' ? 'dashboard'
+            : t === 'reports' ? 'overview' : 'dashboard')
       }
       locations={data.locations}
       selectedLocationId={selectedLocation}
@@ -187,8 +194,10 @@ export function SimplifiedApp({
         <div className="live-actions">
           {orderId && page !== 'order'
             ? link('Back to order', 'order')
-            : !['sales', 'finance', 'warehouse', 'more'].includes(page) &&
+            : !['sales', 'finance', 'warehouse', 'catalogue', 'overview', 'dashboard'].includes(page) &&
               link('Back to ' + pageTitles[parentPage], parentPage, '')}
+          {page === 'catalogue' && ['admin', 'manager'].includes(profile.role) &&
+            link('Catalogue administration', 'catalogueAdmin', '')}
         </div>
       </div>
       <div key={page + '-' + orderId + '-' + record} className="workspace-content">
@@ -244,7 +253,6 @@ export function SimplifiedApp({
           canStock={canStock}
           actor={actor}
           profile={profile}
-          selectedLocation={selectedLocation}
         />
         {(page === 'catalogue' || page === 'catalogueAdmin') && (
           <ProductWorkspace
@@ -259,17 +267,14 @@ export function SimplifiedApp({
             onReceiveProduct={(id) => go('receipt', '', id)}
           />
         )}
-        {page === 'more' &&
-          cards([
-            ['Company catalogue', 'catalogue'],
-            ['Reports', 'overview'],
-            ['Transaction reviews', 'issues'],
-            ['Opening counts', 'opening'],
-            ['Catalogue administration', 'catalogueAdmin'],
-          ])}
+        {page === 'purchases' && <PurchaseWorkspace client={client} products={data.products}
+          balances={data.balances} warehouseId={data.locations.find((location) => location.code === 'WH')?.id}
+          canManage={canStock}
+          onDataChanged={onDataChanged} />}
         {page === 'overview' && (
           <WorkspaceReports data={data} location={selectedLocation} navigate={(target) => go(target)} />
         )}
+        {page === 'dashboard' && <WorkspaceDashboard data={data} navigate={(target) => go(target)} />}
         {page === 'queues' && (
           <WorkflowQueues
             data={data}

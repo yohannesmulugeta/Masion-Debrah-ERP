@@ -12,7 +12,7 @@ import { dispatchRetry } from './dispatchRetry';
 import { SimplifiedApp } from './SimplifiedApp';
 import { OrderDetail } from './OrderDetail';
 import { Field, Select, WorkflowForm, val } from './workflowForms';
-import { allRows, emptyWorkflow, isolatedReview, readWorkflow, type WorkflowData } from './workflowData';
+import { allRows, emptyWorkflow, isolatedReview, workflowEnabled, readWorkflow, type WorkflowData } from './workflowData';
 import { etDay, etTime, originalHold, reservationLabel } from './workflowPresentation';
 import { QuotationRegister } from './QuotationRegister';
 import { TransferRequests } from './TransferRequests';
@@ -239,7 +239,7 @@ export function LiveApp() {
   const stockViewName = selectedLocationId === 'all' ? 'all areas' : names.location.get(selectedLocationId) ?? 'the selected area';
   const tabTitles: Record<LiveTab, string> = {
     overview: 'Ethiopia Operations Overview', products: 'Products & Prices',
-    inventory: 'Stock by Area', operations: 'Receipts & Transfers', more:'More',
+    inventory: 'Stock by Area', operations: 'Receipts & Transfers', reports: 'Reports',
     orders: 'Showroom Orders', reservations: 'Reservations (Holds)',
     finance: 'Payments & Balances', deliveries: 'Deliveries & Handover',
   };
@@ -298,9 +298,9 @@ export function LiveApp() {
           : code.startsWith('23')?'Some values are missing or invalid. Check the form and retry.'
           : code==='P0001'?result.error.message
           : code==='42501'?'This action is unavailable for the current workspace.'
-          : code.startsWith('PGRST')?'The workflow service could not process this request. Refresh and check the local setup.'
+          : code.startsWith('PGRST')?'The workflow service could not process this request. Refresh and check the backend connection.'
           : result.error.message;
-        if (isolatedReview && (code==='P0001' || code.startsWith('23'))) setFailure({id:crypto.randomUUID(),area:tabTitles[tab],message:detail});
+        if (workflowEnabled && (code==='P0001' || code.startsWith('23'))) setFailure({id:crypto.randomUUID(),area:tabTitles[tab],message:detail});
         throw new Error(detail);
       }
       try {
@@ -436,9 +436,10 @@ export function LiveApp() {
     setTab('orders');setSelectedOrderId(id);setOrderFilter('all');
     window.setTimeout(()=>document.getElementById('selected-order-title')?.focus(),0);
   }
-  if(isolatedReview) return <SimplifiedApp data={data} client={client} perform={perform} busy={busy}
+  if(workflowEnabled) return <SimplifiedApp data={data} client={client} perform={perform} busy={busy}
     profile={profile} actor={testingActor ?? session?.user.id ?? ''} testing={!!testingActor}
     selectedLocation={selectedLocationId} onLocation={setSelectedLocationId} onRefresh={()=>void manualRefresh()}
+    onDataChanged={refresh}
     onSignOut={()=>void client.auth.signOut()} onScope={setTab} onRouteChange={clearFeedback} error={error} message={message} failure={failure}
     canSales={canSales} canStock={canStock} canFinance={canFinance} dispatchForm={dispatchForm} handoverForm={handoverForm}/>;
   return <LiveShell currentTab={tab} onNavigate={next => { setTab(next); setError(''); setMessage(''); setReceiptProductId(''); setWorkflowOrderId(''); setFailure(null); }}

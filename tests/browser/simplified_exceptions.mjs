@@ -6,11 +6,11 @@ const p = await b.newPage();
 p.setDefaultTimeout(12000);
 const button = (name) => p.getByRole('button', { name, exact: true });
 try {
-  await p.goto('http://127.0.0.1:56430');
+  await p.goto('http://127.0.0.1:56430/#sales');
   await p.getByRole('heading', { name: 'Sales', exact: true }).waitFor();
   const fixture = await p.evaluate(async () => {
     const { supabase: db } = await import('/src/lib/supabase.ts');
-    if (db.supabaseUrl !== 'http://127.0.0.1:56421') throw Error('Local review required');
+    if (db.supabaseUrl !== 'http://127.0.0.1:54321') throw Error('Local review required');
     const run = crypto.randomUUID().slice(0, 8),
       name = 'Simple exception ' + run;
     async function rpc(n, args) {
@@ -61,16 +61,16 @@ try {
   await button('Confirm order').click();
   await p.locator('#selected-order-title').waitFor();
   const order = await p.locator('#selected-order-title').innerText();
-  await button('Open finance').click();
+  await button('Record payment').click();
   await p.getByLabel('Amount in ETB').fill('100');
   await p.getByLabel('Payment method').selectOption('cash');
   await p.getByLabel('Verified payment reference').fill('EX-PAY-' + fixture.run);
   await button('Record payment').click();
   await p.locator('.live-success').filter({ hasText: 'Payment recorded' }).waitFor();
   await button('Back to order').click();
-  await button('Open deliveries').click();
+  await button('Prepare order').click();
   await p.getByLabel('Quantity to prepare').fill('1');
-  await p.getByLabel('Source and unreserved stock').selectOption(fixture.wh);
+  await p.getByLabel('Source stock').selectOption(fixture.wh);
   await p.getByLabel('Requested destination').fill('Test address');
   for (const label of [
     'Correct product and SKU',
@@ -89,7 +89,7 @@ try {
   await button('Confirm pickup and dispatch').click();
   await p.locator('.live-success').filter({ hasText: 'dispatch posted' }).waitFor();
   await button('Back to order').click();
-  await button('Open deliveries').click();
+  await button('Review delivery').click();
   await button('Report problem').click();
   await p.getByLabel('Failure reason').fill('Customer unavailable for test');
   await button('Record failed delivery').click();
@@ -98,7 +98,7 @@ try {
   await button('Payments').click();
   assert.equal(await button('Refund and cancel').count(), 0);
   await button('Back to order').click();
-  await button('Open deliveries').click();
+  await button('Review delivery').click();
   await button('Receive to quarantine').click();
   await p.locator('.live-success').filter({ hasText: 'quarantine' }).waitFor();
   await button('Back to order').click();

@@ -193,7 +193,7 @@ export function PreparationWorkspace({
             )}
             <div className="live-grid">
               <Select
-                label="Source and unreserved stock"
+                label="Source stock"
                 name="source"
                 key={line?.id}
                 defaultValue={hold?.location_id ?? previousBatch?.source_id}
@@ -201,13 +201,18 @@ export function PreparationWorkspace({
                   const b = balances.find(
                     (b) => b.location_id === a.value && b.product_id === line?.product_id,
                   );
+                  const ownHeld = reservations
+                    .filter((r) => r.order_id === line?.order_id && r.product_id === line?.product_id
+                      && r.location_id === a.value && r.status === 'active')
+                    .reduce((total, r) => total + r.quantity, 0);
                   return {
                     ...a,
                     label:
                       a.label +
                       ' · ' +
                       ((b?.sellable_on_hand ?? 0) - (b?.active_reserved ?? 0)) +
-                      ' unreserved',
+                      ' unreserved' +
+                      (ownHeld ? ` + ${ownHeld} held for this order` : ''),
                   };
                 })}
               />
@@ -265,7 +270,7 @@ export function PreparationWorkspace({
           return (
             <details open={view === 'batch'} key={b.id} id={'batch-' + b.id} className="live-order-panel">
               <summary>
-                {order(b.order_id)} · {p?.sku} · {b.quantity} · {stages[b.stage]}
+                {order(b.order_id)} · {p?.sku} · {b.quantity} · {delivery?.delivery_status === 'delivered' ? 'Delivered' : stages[b.stage]}
               </summary>
               <p>
                 {p?.name} · {areas.find((a) => a.value === b.source_id)?.label} → {b.address} · {b.recipient}{' '}

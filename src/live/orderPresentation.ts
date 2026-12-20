@@ -1,4 +1,5 @@
 import type { Tables } from '../types/database.generated';
+import type { Data } from './LiveApp';
 
 type Order = Tables<'sales_orders'>;
 type Reservation = Tables<'reservations'>;
@@ -7,9 +8,29 @@ type Delivery = Tables<'deliveries'>;
 export type OrderNextStep = {
   title: string;
   detail: string;
-  area: 'finance' | 'reservations' | 'deliveries' | null;
+  area: 'finance' | 'reservations' | 'deliveries' | 'inventory' | null;
   tone: 'neutral' | 'attention' | 'ready';
 };
+
+export function orderHasStockForRemaining(
+  data: Pick<Data, 'lines' | 'balances' | 'reservations' | 'deliveries' | 'locations'>,
+  orderId: string,
+) {
+  return data.lines.filter((line) => line.order_id === orderId).every((line) => {
+    const released = data.deliveries
+      .filter((delivery) => delivery.line_id === line.id && delivery.delivery_status !== 'returned_for_review')
+      .reduce((total, delivery) => total + (delivery.quantity ?? 0), 0);
+    const remaining = Math.max(0, line.quantity - released);
+    const unreserved = data.balances
+      .filter((balance) => balance.product_id === line.product_id &&
+        data.locations.some((location) => location.id === balance.location_id && location.is_active))
+      .reduce((total, balance) => total + balance.sellable_on_hand - balance.active_reserved, 0);
+    const heldForOrder = data.reservations
+      .filter((hold) => hold.order_id === orderId && hold.product_id === line.product_id && hold.status === 'active')
+      .reduce((total, hold) => total + hold.quantity, 0);
+    return remaining <= unreserved + heldForOrder;
+  });
+}
 
 export function getOrderNextStep(
   order: Pick<Order, 'status' | 'balance_due' | 'paid_amount'>,

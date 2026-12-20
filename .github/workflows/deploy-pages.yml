@@ -35,6 +35,7 @@ jobs:
       - name: Build for repository path
         env:
           VITE_ERP_MODE: live
+          VITE_WORKFLOW_RELEASE: enabled
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         shell: bash

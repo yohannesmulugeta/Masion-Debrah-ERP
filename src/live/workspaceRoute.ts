@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 export const pageTitles = {
+  dashboard: 'Dashboard',
   sales: 'Sales',
   newOrder: 'New order',
   quotes: 'Quotations',
@@ -38,13 +39,13 @@ export const pageTitles = {
   receiveTransfer: 'Receive transfer',
   directTransfer: 'Direct transfer',
   receipts: 'Receipt records',
+  purchases: 'Supplier purchases',
   opening: 'Opening counts',
   catalogue: 'Company catalogue',
   catalogueAdmin: 'Catalogue administration',
   overview: 'Reports',
   queues: 'Work queues',
   issues: 'Transaction reviews',
-  more: 'More',
 } as const;
 export type WorkspacePage = keyof typeof pageTitles;
 export type WorkspaceRoute = { page: WorkspacePage; order: string; record: string };
@@ -52,7 +53,7 @@ function readRoute(): WorkspaceRoute {
   const [path, query = ''] = window.location.hash.slice(1).split('?');
   const params = new URLSearchParams(query);
   return {
-    page: Object.hasOwn(pageTitles, path) ? (path as WorkspacePage) : 'sales',
+    page: Object.hasOwn(pageTitles, path) ? (path as WorkspacePage) : 'dashboard',
     order: params.get('order') ?? '',
     record: params.get('record') ?? '',
   };
@@ -60,7 +61,13 @@ function readRoute(): WorkspaceRoute {
 export function useWorkspaceRoute() {
   const [route, setRoute] = useState(readRoute);
   useEffect(() => {
-    const sync = () => setRoute(readRoute());
+    const sync = () => {
+      if (window.location.hash.split('?')[0] === '#more') {
+        window.history.replaceState(null, '', '#dashboard');
+      }
+      setRoute(readRoute());
+    };
+    if (window.location.hash.split('?')[0] === '#more') sync();
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
   }, []);

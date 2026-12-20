@@ -5,7 +5,7 @@ import type { LiveTab } from './LiveShell';
 import { orderTimeline } from './orderTimeline';
 import { etTime as date, financeSummary, originalHold, reservationLabel } from './workflowPresentation';
 import type { WorkflowData } from './workflowData';
-import { getOrderNextStep } from './orderPresentation';
+import { getOrderNextStep, orderHasStockForRemaining } from './orderPresentation';
 
 type Order = Tables<'sales_orders'>;
 type Line = Tables<'sales_order_lines'>;
@@ -52,6 +52,20 @@ export function OrderDetail({ workflow, holds, testingActor, order, lines, produ
     next.title='Continue warehouse preparation'; next.area='deliveries';
     next.detail=activeBatches.map(b=>b.quantity+' × '+label(b.stage)).join(' · ');
   }
+  if(view==='overview' && next.title==='Balance awaiting Finance' && lines.some(line =>
+    !reservations.some(hold => hold.product_id===line.product_id && hold.status==='active') &&
+    balances.some(balance => balance.product_id===line.product_id && balance.sellable_on_hand>balance.active_reserved))) {
+    next.title='Reserve deposited furniture';
+    next.detail='Choose the stock area and the dates agreed with the customer. The full balance is still required before dispatch.';
+    next.area='reservations'; next.tone='attention';
+  }
+  if(view==='overview' && next.title==='Ready for stock preparation' && !orderHasStockForRemaining({
+    lines, balances, reservations, deliveries, locations,
+  }, order.id)) {
+    next.title='Furniture needs stock';
+    next.detail='Check the available stock by area, then receive or transfer furniture before preparation.';
+    next.area='inventory'; next.tone='attention';
+  }
   if(view==='overview' && order.status==='delivered') next.detail='Open Deliveries to review the signed handover.';
   const isClosed = order.status === 'cancelled' || order.status === 'refunded';
   const productById = useMemo(() => new Map(products.map(product => [product.id, product])), [products]);
@@ -63,6 +77,24 @@ export function OrderDetail({ workflow, holds, testingActor, order, lines, produ
     deliveries.some(item => item.delivery_status === 'out_for_delivery') ? 'Out for delivery' :
     deliveries.length ? 'Partly dispatched / review' : 'Not dispatched';
   const events=orderTimeline({order,lines,payments,reservations,deliveries,refunds,workflow,holds,testingActor,productById,locationById});
+  const orderedQuantity = lines.reduce((sum, line) => sum + line.quantity, 0);
+  const releasedQuantity = deliveries.filter((delivery) => delivery.delivery_status !== 'returned_for_review')
+    .reduce((sum, delivery) => sum + (delivery.quantity ?? 0), 0);
+  const dispatched = orderedQuantity > 0 && releasedQuantity >= orderedQuantity;
+  const progress = [
+    { title: 'Order agreed', complete: true },
+    { title: 'Full payment', complete: (order.balance_due ?? 0) === 0 },
+    { title: releasedQuantity > 0 && !dispatched ? 'Partly dispatched' : 'Dispatched', complete: dispatched },
+    { title: 'Signed handover', complete: order.status === 'delivered' },
+  ];
+  const currentProgress = progress.findIndex((step) => !step.complete);
+  const nextAction = next.area === 'inventory' ? 'View stock'
+    : next.area === 'finance' ? 'Record payment'
+    : next.title === 'Reserve deposited furniture' ? 'Reserve stock'
+      : next.area === 'reservations' ? 'Review reservation'
+      : activeBatches.length ? 'Continue preparation'
+        : deliveries.some((delivery) => ['out_for_delivery', 'failed', 'returned_for_review'].includes(delivery.delivery_status))
+          ? 'Review delivery' : 'Prepare order';
 
   return <section className={'live-card live-order-workspace live-order-view-'+view} aria-labelledby="selected-order-title">
     <div className="live-order-heading">
@@ -73,8 +105,13 @@ export function OrderDetail({ workflow, holds, testingActor, order, lines, produ
       {(view==='all'||view==='overview') && <div className={`live-next-step live-next-step--${next.tone}`} role="status">
         <div className="live-next-icon">{next.tone === 'ready' ? <CheckCircle2 aria-hidden="true" /> : <Clock3 aria-hidden="true" />}</div>
         <div><span className="live-eyebrow">Next step</span><strong>{next.title}</strong><p>{next.detail}</p></div>
-        {next.area && <button type="button" className="live-next-link" onClick={() => onNavigate(next.area!)}>Open {next.area} <ArrowRight size={15} aria-hidden="true" /></button>}
+        {next.area && <button type="button" className="live-next-link" onClick={() => onNavigate(next.area!)}>{view === 'overview' ? nextAction : `Open ${next.area}`} <ArrowRight size={15} aria-hidden="true" /></button>}
       </div>}
+      {view==='overview' && <ol className="sale-progress" aria-label="Order progress">{progress.map((step, index) =>
+        <li key={step.title} className={step.complete ? 'is-complete' : index === currentProgress && !isClosed ? 'is-current' : ''}
+          aria-current={index === currentProgress && !isClosed ? 'step' : undefined}>
+          <span aria-hidden="true">{step.complete ? '✓' : index + 1}</span><strong>{step.title}</strong>
+        </li>)}</ol>}
       {view==='overview' && <dl className="live-finance-totals"><div><dt>Order total</dt><dd>{money(order.total_amount)}</dd></div><div><dt>Net paid</dt><dd>{money(finances.net)}</dd></div><div><dt>Balance due</dt><dd>{money(finances.due)}</dd></div></dl>}
       {view==='all' && <div className="live-order-state-grid" aria-label="Order progress">
         <div><span>Order</span><strong>{label(order.status)}</strong></div>
@@ -97,7 +134,7 @@ export function OrderDetail({ workflow, holds, testingActor, order, lines, produ
                   <span>Line total {money(line.line_total)}</span>
                   {held > 0 && <span className="live-held-label">{held} reserved for this order</span>}
                   <span>{deliveries.filter(d=>d.line_id===line.id && d.delivery_status!=='returned_for_review').reduce((sum,d)=>sum+(d.quantity ?? 0),0)} currently released · {Math.max(0,line.quantity-deliveries.filter(d=>d.line_id===line.id && d.delivery_status!=='returned_for_review').reduce((sum,d)=>sum+(d.quantity ?? 0),0))} still to dispatch</span>
-                  {view==='all' && <div className="live-stock-areas" aria-label="Current stock by area">
+                  {(view==='all'||view==='overview') && <div className="live-stock-areas" aria-label="Current stock by area">
                     {areaStock.length ? areaStock.map(balance => <span key={balance.location_id}>{locationById.get(balance.location_id) ?? 'Stock area'}: <strong>{balance.sellable_on_hand - balance.active_reserved} unreserved</strong>{balance.active_reserved > 0 ? ` · ${balance.active_reserved} held` : ''}</span>) : <span>No sellable stock posted in any area</span>}
                   </div>}
                 </div>

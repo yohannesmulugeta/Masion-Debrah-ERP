@@ -6,6 +6,8 @@ import { WorkspaceRecords } from './WorkspaceRecords';
 import { Field, Select, WorkflowForm, val, type Client, type Perform, type Option } from './workflowForms';
 import { PreparationWorkspace } from './PreparationWorkspace';
 import { EvidenceAttachment } from './EvidenceAttachment';
+import { InventoryOverview } from './InventoryOverview';
+import { orderHasStockForRemaining } from './orderPresentation';
 type FormRenderer = (choices: Option[], selected?: string) => ReactNode;
 type Navigation = (page: WorkspacePage, order?: string, record?: string) => void;
 
@@ -40,6 +42,10 @@ export function WarehouseWorkspace({
   const shipments = data.deliveries.filter((v) => !orderId || v.order_id === orderId);
   const batches = data.workflow.batches.filter((b) => !orderId || b.order_id === orderId);
   const activeOrders = data.orders.filter((o) => !['delivered', 'cancelled', 'refunded'].includes(o.status));
+  const pendingPaidOrders = activeOrders.filter((order) => order.balance_due === 0 &&
+    data.lines.some((line) => line.order_id === order.id && line.quantity > data.deliveries
+      .filter((delivery) => delivery.line_id === line.id && delivery.delivery_status !== 'returned_for_review')
+      .reduce((total, delivery) => total + (delivery.quantity ?? 0), 0)));
   const orderNumber = (id: string) => data.orders.find((o) => o.id === id)?.order_number ?? 'Order';
   const product = (id: string) => {
     const p = data.products.find((p) => p.id === id);
@@ -171,41 +177,38 @@ export function WarehouseWorkspace({
     <>
       {page === 'warehouse' && (
         <>
+          <div className="sale-list-metrics" aria-label="Warehouse overview">
+            <div><span>Paid orders to prepare</span><strong>{pendingPaidOrders.length}</strong></div>
+            <div><span>Needs stock</span><strong>{pendingPaidOrders.filter((order) => !orderHasStockForRemaining(data, order.id)).length}</strong></div>
+            <div><span>Out for delivery</span><strong>{data.deliveries.filter((delivery) => delivery.delivery_status === 'out_for_delivery').length}</strong></div>
+          </div>
+          <InventoryOverview data={data} />
           {cards([
             ['Deliveries', 'deliveries'],
             ['Stock by area', 'inventory'],
             ['Receive stock', 'receipt'],
+            ['Supplier purchases', 'purchases'],
             ['Room transfers', 'transfers'],
+            ['Opening counts', 'opening'],
           ])}
           <h2>Orders to prepare</h2>
           {records(
             ['Order', 'Customer', 'Next action', ''],
-            activeOrders
-              .filter(
-                (o) =>
-                  o.balance_due === 0 &&
-                  data.lines.some(
-                    (l) =>
-                      l.order_id === o.id &&
-                      l.quantity >
-                        data.deliveries
-                          .filter((v) => v.line_id === l.id && v.delivery_status !== 'returned_for_review')
-                          .reduce((s, v) => s + (v.quantity ?? 0), 0),
-                  ),
-              )
+            pendingPaidOrders
               .map((o) => {
                 const batch = data.workflow.batches.find(
                   (b) => b.order_id === o.id && !['void', 'dispatched'].includes(b.stage),
                 );
+                const hasStock = orderHasStockForRemaining(data, o.id);
                 return {
                   id: o.id,
                   cells: [
                     o.order_number,
                     data.customers.find((c) => c.id === o.customer_id)?.full_name,
-                    batch ? batch.stage.replaceAll('_', ' ') : 'Awaiting preparation',
+                    batch ? batch.stage.replaceAll('_', ' ') : hasStock ? 'Ready to prepare' : 'Furniture needs stock',
                     batch
                       ? link('Continue preparation', 'batch', o.id, batch.id)
-                      : link('Prepare order', 'prepare', o.id),
+                      : hasStock ? link('Prepare order', 'prepare', o.id) : link('View stock', 'inventory', ''),
                   ],
                 };
               }),

@@ -222,7 +222,12 @@ export function ProductWorkspace({ products, balances, locations, canManage, bus
     <section className="live-card">
       <h3>Product review</h3>
       <p className="live-hint">Choose an imported product to check its identity, price, and sale status. “Active” allows new orders; physical availability still depends on stock.</p>
-      {filter === 'ethiopia' && <p><a href="#ethiopia-opening-counts">Enter or review opening counts</a></p>}
+      {filter === 'ethiopia' && <p className="live-hint">Opening counts record a verified physical count when setting up each area.
+        {' '}<a href="#inventory">See current stock by product</a>.
+        {' '}<button type="button" className="live-text-button" onClick={() => document.getElementById('ethiopia-opening-counts')?.scrollIntoView({ behavior: 'smooth' })}>
+          Go to opening counts
+        </button>
+      </p>}
       <div className="live-product-controls">
         <label className="live-field"><span>Find SKU or product</span><input value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} placeholder="Search by SKU, name, or category" /></label>
         <label className="live-field"><span>Show</span><select value={filter} onChange={event => { setFilter(event.target.value as typeof filter); setPage(0); }}>
@@ -233,20 +238,20 @@ export function ProductWorkspace({ products, balances, locations, canManage, bus
       </div>
       <p className="live-list-count">Showing {listed.length} of {products.length} products</p>
       {listed.length === 0 ? <p className="live-empty">No products match this search and filter.</p> :
-        <div className="live-table-wrap"><table><thead><tr><th>Photo</th><th>SKU and name</th><th>Price</th><th>Stock available</th><th>Status</th><th></th></tr></thead><tbody>
+        <div className="live-table-wrap"><table className="workspace-product-table"><thead><tr><th>Photo</th><th>SKU and name</th><th>Price</th><th>Stock available</th><th>Status</th><th></th></tr></thead><tbody>
           {visible.map(product => {
             const productBalances = balances.filter(balance => balance.product_id === product.id);
             const available = productBalances.reduce((sum, balance) => sum + balance.sellable_on_hand - balance.active_reserved, 0);
             const areaCount = recordedAreas.get(product.id) ?? 0;
             return <tr key={product.id}>
-              <td>{product.image_url ? <img className="live-product-image" src={product.image_url} alt={product.name} loading="lazy" /> : <span className="live-image-pending">Photo pending</span>}</td>
-              <td><strong>{product.sku}</strong><br />{product.name}{isInEthiopiaWebsiteCatalogue(product) && <><br /><small>Listed on website</small></>}</td>
-              <td>{product.local_price == null ? 'Price pending' : `${Number(product.local_price).toLocaleString()} ETB`}</td>
-              <td>{productBalances.length ? available : 'Stock unconfirmed'}
+              <td data-label="Photo">{product.image_url ? <img className="live-product-image" src={product.image_url} alt={product.name} loading="lazy" /> : <span className="live-image-pending">Photo pending</span>}</td>
+              <td data-label="Product"><strong>{product.sku}</strong><br />{product.name}{isInEthiopiaWebsiteCatalogue(product) && <><br /><small>Listed on website</small></>}</td>
+              <td data-label="Price">{product.local_price == null ? 'Price pending' : `${Number(product.local_price).toLocaleString()} ETB`}</td>
+              <td data-label="Stock available">{productBalances.length ? available : 'Stock unconfirmed'}
                 {filter === 'ethiopia' && areaCount > 0 && <><br /><small>{areaCount} of {ethiopiaOpeningAreaCodes.length} areas recorded</small></>}
               </td>
-              <td>{product.is_active ? 'Active' : product.local_price == null ? 'Draft' : 'Paused'}</td>
-              <td><button type="button" onClick={() => {
+              <td data-label="Status">{product.is_active ? 'Active' : product.local_price == null ? 'Draft' : 'Paused'}</td>
+              <td data-label=""><button type="button" onClick={() => {
                 setPanelMessage(''); setUploadError(''); setSelectedId(product.id);
               }}>Review</button></td>
             </tr>;
@@ -275,9 +280,12 @@ export function ProductWorkspace({ products, balances, locations, canManage, bus
       </div>
       {canManage && <div className="live-grid">
         <form key={`${selected.id}:${selected.updated_at}`} onSubmit={submitReview}>
+          <h3>Product details</h3>
           <label className="live-field"><span>Product name</span><input name="name" defaultValue={selected.name} required /></label>
           <label className="live-field"><span>Category</span><input name="category" defaultValue={selected.category} required /></label>
           <label className="live-field"><span>Description</span><textarea name="description" defaultValue={selected.description ?? ''} rows={3} /></label>
+          <h3>Price and sale status</h3>
+          <p className="live-hint">Current approved price: {selected.local_price == null ? 'Price pending' : `${Number(selected.local_price).toLocaleString()} ETB`}. Changes apply to future orders.</p>
           <label className="live-field"><span>Approved price in ETB</span><input name="price" type="number" min="0.01" step="0.01" defaultValue={selected.local_price ?? ''} /></label>
           <label className="live-field"><span>Sale status</span><select name="status" defaultValue={selected.is_active ? 'active' : 'paused'}>
             <option value="paused">Paused / draft</option><option value="active">Active for new orders</option>
@@ -286,7 +294,7 @@ export function ProductWorkspace({ products, balances, locations, canManage, bus
           <button className="live-primary" disabled={busy}>Save product review</button>
         </form>
         <form onSubmit={uploadImage}>
-          <strong>Confirmed product photo</strong>
+          <h3>Product image</h3>
           <p className="live-hint">Upload only a photo verified against this exact SKU. New photos are public product media.</p>
           <label className="live-field"><span>JPEG, PNG, or WebP</span><input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required /></label>
           {uploadError && <p className="live-error" role="alert">{uploadError}</p>}
@@ -297,11 +305,13 @@ export function ProductWorkspace({ products, balances, locations, canManage, bus
     </section></ProductPanel>}
 
     {canManage && adding && <ProductPanel title="Add product" busy={busy} onClose={() => setAdding(false)}><section className="live-card">{error && <p className="live-panel-feedback live-error" role="alert">{error}</p>}<p className="live-hint">Create a draft first, then review its price, photo, and sale status.</p><form onSubmit={submitDraft}>
+        <h3>Product details</h3>
         <label className="live-field"><span>SKU</span><input name="sku" value={draftSku} onChange={event => setDraftSku(event.target.value)} required autoComplete="off" /></label>
         <label className="live-field"><span>Product name</span><input name="name" required /></label>
         <label className="live-field"><span>Category</span><input name="category" required /></label>
         <label className="live-field"><span>Variant or finish</span><input name="variant" /></label>
         <label className="live-field"><span>Description</span><textarea name="description" rows={3} /></label>
+        <h3>Product image</h3>
         <label className="live-field"><span>Product photo (optional)</span><input name="photo" type="file" accept="image/jpeg,image/png,image/webp" /></label>
         {uploadError && <p className="live-error" role="alert">{uploadError}</p>}
         {duplicate && <div className="live-duplicate" role="status"><strong>This SKU already exists: {duplicate.name}</strong><p>Open its review to complete missing information.</p><button type="button" onClick={() => { setAdding(false); setPanelMessage(''); setUploadError(''); setSelectedId(duplicate.id); }}>Review existing product</button></div>}

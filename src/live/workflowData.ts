@@ -1,6 +1,6 @@
 import type { Tables } from '../types/database.generated';
-import { isolatedReview, supabase } from '../lib/supabase';
-export { isolatedReview } from '../lib/supabase';
+import { workflowEnabled, supabase } from '../lib/supabase';
+export { isolatedReview, workflowEnabled } from '../lib/supabase';
 
 export type WorkflowData = {
   quotes: Tables<'erp_quotations'>[];
@@ -33,7 +33,7 @@ export async function allRows<T>(page: (from: number, to: number) => PromiseLike
 
 export async function readWorkflow(): Promise<WorkflowData> {
   const client = supabase;
-  if (!client || !isolatedReview) return emptyWorkflow;
+  if (!client || !workflowEnabled) return emptyWorkflow;
   const [quotes, quoteLines, requests, batches, audit, issues] = await Promise.all([
     allRows((a, b) =>
       client
@@ -71,7 +71,7 @@ export async function readWorkflow(): Promise<WorkflowData> {
     ),
   ]);
   if ([quotes, quoteLines, requests, batches, audit, issues].some((r) => r.error))
-    throw new Error('Could not load the isolated review records. Check the local review setup and refresh.');
+    throw new Error('Could not load workflow records. Check the backend connection and refresh.');
   return {
     quotes: quotes.data ?? [],
     quoteLines: quoteLines.data ?? [],

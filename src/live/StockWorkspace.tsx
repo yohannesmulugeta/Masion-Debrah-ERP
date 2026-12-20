@@ -7,6 +7,7 @@ import { type Client, type Perform } from './workflowForms';
 import { StockOperations } from './StockOperations';
 import { TransferRequests } from './TransferRequests';
 import { OpeningStockWorkspace } from './OpeningStockWorkspace';
+import { InventoryOverview } from './InventoryOverview';
 type Navigation = (page: WorkspacePage, order?: string, record?: string) => void;
 
 export function StockWorkspace({
@@ -19,7 +20,6 @@ export function StockWorkspace({
   canStock,
   actor,
   profile,
-  selectedLocation,
 }: {
   data: Data;
   route: WorkspaceRoute;
@@ -30,7 +30,6 @@ export function StockWorkspace({
   canStock: boolean;
   actor: string;
   profile: Tables<'staff_profiles'>;
-  selectedLocation: string;
 }) {
   const { page, order: orderId, record } = route;
   const product = (id: string) => {
@@ -64,24 +63,7 @@ export function StockWorkspace({
 
   return (
     <>
-      {page === 'inventory' &&
-        records(
-          ['Product', 'Area', 'On hand', 'Reserved', 'Available', 'Damaged', 'Quarantine'],
-          data.balances
-            .filter((b) => selectedLocation === 'all' || b.location_id === selectedLocation)
-            .map((b) => ({
-              id: b.product_id + b.location_id,
-              cells: [
-                product(b.product_id),
-                area(b.location_id),
-                b.sellable_on_hand,
-                b.active_reserved,
-                b.sellable_on_hand - b.active_reserved,
-                b.damaged_count,
-                b.quarantine_count,
-              ],
-            })),
-        )}
+      {page === 'inventory' && <InventoryOverview data={data} />}
       {page === 'receipt' && (
         <>
           <StockOperations {...stockProps} view="receipt" />

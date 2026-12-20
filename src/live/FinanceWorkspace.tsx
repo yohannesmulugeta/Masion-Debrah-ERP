@@ -3,7 +3,7 @@ import type { Data } from './LiveApp';
 import type { WorkspaceRoute, WorkspacePage } from './workspaceRoute';
 import { WorkspaceRecords } from './WorkspaceRecords';
 import { type Client, type Perform } from './workflowForms';
-import { etTime, money, financeSummary } from './workflowPresentation';
+import { etTime, etDay, money, financeSummary } from './workflowPresentation';
 import { EvidenceAttachment } from './EvidenceAttachment';
 type Navigation = (page: WorkspacePage, order?: string, record?: string) => void;
 
@@ -33,6 +33,9 @@ export function FinanceWorkspace({
   const refunds = data.refunds.filter((r) => !orderId || r.order_id === orderId);
   const shipments = data.deliveries.filter((v) => !orderId || v.order_id === orderId);
   const activeOrders = data.orders.filter((o) => !['delivered', 'cancelled', 'refunded'].includes(o.status));
+  const awaitingPayment = activeOrders.filter((order) => (order.balance_due ?? 0) > 0);
+  const collectedToday = data.payments.filter((payment) => etDay(new Date(payment.created_at)) === etDay())
+    .reduce((total, payment) => total + payment.amount, 0);
   const orderNumber = (id: string) => data.orders.find((o) => o.id === id)?.order_number ?? 'Order';
   const link = (text: string, target: WorkspacePage, targetOrder = orderId, targetRecord = '') => (
     <button type="button" onClick={() => go(target, targetOrder, targetRecord)}>
@@ -79,6 +82,11 @@ export function FinanceWorkspace({
     <>
       {page === 'finance' && (
         <>
+          <div className="sale-list-metrics" aria-label="Finance overview">
+            <div><span>Awaiting payment</span><strong>{awaitingPayment.length}</strong></div>
+            <div><span>Open balance</span><strong>{money(awaitingPayment.reduce((total, order) => total + (order.balance_due ?? 0), 0))}</strong></div>
+            <div><span>Payments today</span><strong>{money(collectedToday)}</strong></div>
+          </div>
           {cards([
             ['Record payment', 'payment'],
             ['Payment records', 'paymentLedger'],
@@ -88,8 +96,7 @@ export function FinanceWorkspace({
           ])}
           {records(
             ['Order', 'Customer', 'Payment status', 'Balance', ''],
-            activeOrders
-              .filter((o) => (o.balance_due ?? 0) > 0)
+            awaitingPayment
               .map((o) => ({
                 id: o.id,
                 cells: [

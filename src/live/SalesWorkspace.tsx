@@ -10,6 +10,7 @@ import { OrderCreation } from './OrderCreation';
 import { OrderTasks } from './OrderTasks';
 import { QuotationRegister } from './QuotationRegister';
 import type { LiveTab } from './LiveShell';
+import { getOrderNextStep } from './orderPresentation';
 type Navigation = (page: WorkspacePage, order?: string, record?: string) => void;
 
 export function SalesWorkspace({
@@ -121,10 +122,16 @@ export function SalesWorkspace({
     <>
       {page === 'sales' && (
         <>
+          <div className="sale-list-intro"><div><span className="live-eyebrow">Customer sales</span><p>Find an order or start a furniture sale. Each order shows its next action.</p></div>
           <div className="live-actions workspace-toolbar">
             {canSales && link('New order', 'newOrder', '')}
             {link('Quotations', 'quotes', '')}
             {link('Reservations', 'reservations', '')}
+          </div></div>
+          <div className="sale-list-metrics" aria-label="Sales overview">
+            <div><span>Open orders</span><strong>{activeOrders.length}</strong></div>
+            <div><span>Awaiting payment</span><strong>{activeOrders.filter((o) => (o.balance_due ?? 0) > 0).length}</strong></div>
+            <div><span>Fully paid</span><strong>{activeOrders.filter((o) => (o.balance_due ?? 0) === 0).length}</strong></div>
           </div>
           <div className="live-order-filters">
             <label className="live-field">
@@ -146,7 +153,7 @@ export function SalesWorkspace({
             </label>
           </div>
           {records(
-            ['Order', 'Customer', 'Status', 'Total', 'Balance', ''],
+            ['Order', 'Customer', 'Status', 'Total', 'Balance', 'Next step', ''],
             data.orders
               .filter((o) => {
                 const closed = ['delivered', 'cancelled', 'refunded'].includes(o.status);
@@ -171,6 +178,10 @@ export function SalesWorkspace({
                   o.status.replaceAll('_', ' '),
                   money(o.total_amount),
                   ['cancelled', 'refunded'].includes(o.status) ? 'Closed' : money(o.balance_due ?? 0),
+                  data.workflow.batches.some((batch) => batch.order_id === o.id && !['void', 'dispatched'].includes(batch.stage))
+                    ? 'Continue preparation'
+                    : getOrderNextStep(o, data.reservations.filter((hold) => hold.order_id === o.id),
+                      data.deliveries.filter((delivery) => delivery.order_id === o.id)).title,
                   link('View order', 'order', o.id),
                 ],
               })),
@@ -228,13 +239,13 @@ export function SalesWorkspace({
             onNavigate={nextOrderAction}
           />
           {page === 'order' &&
-            cards([
+            <nav className="sale-order-tabs" aria-label="Order sections">{cards([
               ['Payments', 'orderPayments'],
               ['Reservation', 'orderReservations'],
               ['Deliveries', 'orderDeliveries'],
               ['History', 'history'],
               ['Documents', 'documents'],
-            ])}
+            ])}</nav>}
           {page === 'orderPayments' && (
             <div className="live-actions">
               {canFinance &&

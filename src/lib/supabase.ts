@@ -7,6 +7,7 @@ export const reviewRequested = import.meta.env.VITE_WORKFLOW_REVIEW === 'isolate
 const loopback = (host: string) => ['localhost', '127.0.0.1', '[::1]'].includes(host);
 export const isolatedReview = reviewRequested && loopback(window.location.hostname)
   && URL.canParse(supabaseUrl) && loopback(new URL(supabaseUrl).hostname);
+export const workflowEnabled = isolatedReview || import.meta.env.VITE_WORKFLOW_RELEASE === 'enabled';
 const isConfigured = Boolean((!reviewRequested || isolatedReview) &&
   supabaseUrl && supabaseAnonKey && !supabaseUrl.includes('your-project')
 );

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Data } from './LiveApp';
 import type { LiveTab } from './LiveShell';
-import { etDay, quoteStatus, financeSummary } from './workflowPresentation';
+import { etDay, etTime, quoteStatus, financeSummary } from './workflowPresentation';
 
 type Entry = { key: string; label: string; locations: string[]; date: string; open: () => void };
 export function WorkflowQueues({
@@ -17,8 +17,9 @@ export function WorkflowQueues({
 }) {
   const [group, setGroup] = useState('All');
   const [status, setStatus] = useState('All');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [period, setPeriod] = useState<'all' | 'today' | 'week'>('all');
+  const today = etDay();
+  const weekStart = etDay(new Date(Date.now() - 6 * 86400000));
   const queues = new Map<string, Entry[]>();
   function add(title: string, e: Entry) {
     const entries = queues.get(title) ?? [];
@@ -26,8 +27,7 @@ export function WorkflowQueues({
     const day = etDay(new Date(e.date));
     if (
       (location === 'all' || e.locations.includes(location)) &&
-      (!from || from <= day) &&
-      (!to || to >= day) &&
+      (period === 'all' || (period === 'today' ? day === today : day >= weekStart && day <= today)) &&
       !entries.some((r) => r.key === e.key)
     )
       entries.push(e);
@@ -194,59 +194,52 @@ export function WorkflowQueues({
     ([title, rows]) => rows.length && (group === 'All' || title.startsWith(group + ' ·')),
   );
   const visible = available.filter(([title]) => status === 'All' || title === status);
+  const entries = visible.flatMap(([title, rows]) => rows.map((entry) => ({ title, entry })))
+    .sort((a, b) => b.entry.date.localeCompare(a.entry.date) || a.title.localeCompare(b.title));
+  const teams = ['All', 'Sales', 'Finance', 'Reservations', 'Warehouse', 'Delivery', 'Exceptions'];
+  const teamCount = (team: string) => [...queues].filter(([title]) => team === 'All' || title.startsWith(team + ' ·'))
+    .reduce((total, [, rows]) => total + rows.length, 0);
   return (
-    <section className="live-card">
-      <h2>Work queues</h2>
-      <div className="live-grid">
-        <label className="live-field">
-          Team
-          <select
-            value={group}
-            onChange={(e) => {
-              setGroup(e.target.value);
-              setStatus('All');
-            }}
-          >
-            {['All', 'Sales', 'Finance', 'Reservations', 'Warehouse', 'Delivery', 'Exceptions'].map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
-        </label>
-        <label className="live-field">
-          Queue status
-          <select value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option>All</option>
-            {available.map(([title]) => (
-              <option key={title}>{title}</option>
-            ))}
-          </select>
-        </label>
-        <label className="live-field">
-          Record date from
-          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-        </label>
-        <label className="live-field">
-          Through
-          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-        </label>
+    <section className="live-card workflow-queue">
+      <h2>Items needing action</h2>
+      <div className="queue-filters" aria-label="Queue filters">
+        <div><strong>Team</strong><div className="queue-filter-buttons">
+          {teams.map((team) => <button type="button" key={team} className={group === team ? 'selected' : ''}
+            aria-current={group === team ? 'true' : undefined}
+            onClick={() => { setGroup(team); setStatus('All'); }}>
+            {team} <span>{teamCount(team)}</span>
+          </button>)}
+        </div></div>
+        <div><strong>Date</strong><div className="queue-filter-buttons">
+          {([['all', 'All dates'], ['today', 'Today'], ['week', 'Last 7 days']] as const).map(([value, label]) =>
+            <button type="button" key={value} className={period === value ? 'selected' : ''}
+              aria-current={period === value ? 'true' : undefined}
+              onClick={() => { setPeriod(value); setStatus('All'); }}>{label}</button>)}
+        </div></div>
+        {group !== 'All' && (available.length > 1 || status !== 'All') && <div><strong>Task</strong><div className="queue-filter-buttons">
+          <button type="button" className={status === 'All' ? 'selected' : ''}
+            aria-current={status === 'All' ? 'true' : undefined} onClick={() => setStatus('All')}>All tasks</button>
+          {available.map(([title]) => <button type="button" key={title} className={status === title ? 'selected' : ''}
+            aria-current={status === title ? 'true' : undefined}
+            onClick={() => setStatus(title)}>{title.split(' · ').slice(1).join(' · ')}</button>)}
+        </div></div>}
       </div>
-      <div className="live-grid">
-        {visible.map(([title, rows]) => (
-          <details key={title}>
-            <summary>
-              {title} ({rows.length})
-            </summary>
-            <div className="live-actions">
-              {rows.map((e) => (
-                <button key={e.key} onClick={e.open}>
-                  {e.label}
-                </button>
-              ))}
-            </div>
-          </details>
-        ))}
-      </div>
-      {!visible.length && <p className="live-empty">No pending work matches these filters.</p>}
+      <p className="queue-count">{entries.length} item{entries.length === 1 ? '' : 's'} needing action</p>
+      {entries.length ? <div className="live-table-wrap"><table className="workspace-records-table queue-table">
+        <thead><tr><th scope="col">Team</th><th scope="col">Task</th><th scope="col">Record</th>
+          <th scope="col">Recorded</th><th scope="col">Action</th></tr></thead>
+        <tbody>{entries.map(({ title, entry }) => {
+          const [team, ...task] = title.split(' · ');
+          return <tr key={title + ':' + entry.key}>
+            <td data-label="Team">{team}</td>
+            <td data-label="Task">{task.join(' · ')}</td>
+            <td data-label="Record"><strong>{entry.label}</strong></td>
+            <td data-label="Recorded">{etTime(entry.date)}</td>
+            <td data-label="Action"><button type="button" onClick={entry.open}
+              aria-label={`Open ${entry.label} for ${title}`}>Open</button></td>
+          </tr>;
+        })}</tbody>
+      </table></div> : <p className="live-empty">No pending work matches these filters.</p>}
     </section>
   );
 }
